@@ -13,7 +13,7 @@ DexInspector is being developed as a standalone project. It gathers a clear snap
 - Put default routes at the top of the route report.
 - Explain the kernel's selected route for an IPv4 or IPv6 destination using ip route get, including a structured unreachable result when the kernel reports no route.
 - Read nameserver, search-domain, and resolver-option entries from /etc/resolv.conf.
-- Inspect known network-manager and DNS-resolver systemd units without changing service state.
+- Inspect known network-manager, routing-helper, and DNS-resolver systemd units without changing service state.
 - Report /etc/resolv.conf symlink evidence and a confidence-labelled resolver owner hint.
 - Print a human-readable report or a versioned JSON document.
 - Report unavailable tools and partial inspection failures instead of silently hiding them.
@@ -47,7 +47,7 @@ The inspection report includes schema_version so other tools can consume it deli
 - routes: IPv4 and IPv6 routes, including destination, gateway, device, table, and metric when available.
 - policy_rules: IPv4 and IPv6 rule selectors and actions, ordered by family and priority.
 - dns: nameservers, search domains, resolver options, and the resolver-file source.
-- network_services: detected systemd network-manager and resolver service units with load/active/sub-state values.
+- network_services: detected systemd network-manager, routing-helper, and resolver service units with load/active/sub-state values.
 - dns_ownership: /etc/resolv.conf symlink metadata, resolved target, owner hint, confidence, and supporting evidence.
 - diagnostics: component-level warnings when a source is unavailable or incomplete.
 
