@@ -62,5 +62,4 @@ pub struct Diagnostic {
 #[serde(rename_all = "lowercase")]
 pub enum DiagnosticSeverity {
     Warning,
-    Error,
 }
