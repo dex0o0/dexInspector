@@ -738,9 +738,8 @@ mod tests {
 
     #[test]
     fn unknown_legacy_scope_suppresses_scope_sensitive_snapshot_comparison() {
-        let before = complete_snapshot("before-unknown-scope", report());
+        let mut before = complete_snapshot("before-unknown-scope", report());
         let after = complete_snapshot("after-known-scope", report());
-        let mut before = before;
         before.scope = None;
 
         let result = compare_snapshots(&before, &after).unwrap();
