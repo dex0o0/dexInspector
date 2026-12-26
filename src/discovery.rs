@@ -1,8 +1,6 @@
 //! Compatibility wrappers over the interactive inspection engine.
 
-use crate::api::{
-    CancellationToken, CollectorId, CollectorState, InspectionRequest,
-};
+use crate::api::{CancellationToken, CollectorId, CollectorState, InspectionRequest};
 use crate::engine::Inspector;
 use crate::model::{Report, RouteLookup, RouteLookupStatus};
 use crate::platform::{LinuxPlatform, Platform, PlatformCommand, PlatformError};
@@ -52,7 +50,9 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
             .iter()
             .any(|interface| interface.name == name)
         {
-            return Err(format!("interface '{name}' was not found under /sys/class/net"));
+            return Err(format!(
+                "interface '{name}' was not found under /sys/class/net"
+            ));
         }
     } else if result.snapshot.report.interfaces.is_empty() {
         return Err("no network interfaces were found under /sys/class/net".into());
@@ -128,14 +128,15 @@ fn parse_route_lookup(input: &str, destination: &str) -> Result<RouteLookup, Str
         queried_destination: destination.to_owned(),
         status: RouteLookupStatus::Resolved,
         error: None,
-        resolved_destination: entry
-            .get("dst")
-            .and_then(value_as_string),
+        resolved_destination: entry.get("dst").and_then(value_as_string),
         gateway: entry
             .get("gateway")
             .or_else(|| entry.get("via"))
             .and_then(value_as_string),
-        device: entry.get("dev").and_then(serde_json::Value::as_str).map(str::to_owned),
+        device: entry
+            .get("dev")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
         preferred_source: entry
             .get("prefsrc")
             .or_else(|| entry.get("src"))
