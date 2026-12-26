@@ -17,8 +17,8 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 - [x] IPv4 and IPv6 route discovery across routing tables.
 - [x] IPv4 and IPv6 policy-rule discovery.
 - [x] Kernel-backed destination-only route explanation.
-- [x] Structured `resolved` / `unreachable` route lookup results.
-- [x] DNS configuration parsing from `/etc/resolv.conf`.
+- [x] Structured <code>resolved</code> / <code>unreachable</code> route lookup results.
+- [x] DNS configuration parsing from <code>/etc/resolv.conf</code>.
 - [x] Human-readable and versioned JSON output.
 - [x] Diagnostics for unavailable tools and partial discovery failures.
 - [x] CI workflow for formatting, Clippy, and tests.
@@ -45,7 +45,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
   - Knot Resolver
   - dnscrypt-proxy and Stubby
 - [x] Record unit load, active, and sub-state values; report inspection failures as diagnostics.
-- [x] Inspect whether `/etc/resolv.conf` is a symlink, preserve its link target, and record its resolved target when available.
+- [x] Inspect whether <code>/etc/resolv.conf</code> is a symlink, preserve its link target, and record its resolved target when available.
 - [x] Identify known resolver targets (systemd-resolved, NetworkManager, ConnMan, resolvconf/openresolv) using path evidence.
 - [x] Use a loopback stub nameserver only as a lower-confidence hint; do not infer exact ownership from an active service alone.
 - [x] Expose the results in both human-readable and JSON reports.
@@ -55,9 +55,9 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Milestone 2 — Shared Rust core
 
-**Status: Merged into `master`**
+**Status: Merged into <code>master</code>**
 
-- [x] Move report models and read-only discovery APIs into the `dex_inspector` library crate.
+- [x] Move report models and read-only discovery APIs into the <code>dex_inspector</code> library crate.
 - [x] Keep the CLI as a frontend over that library.
 - [x] Preserve the existing command interface and structured JSON models.
 - [x] Add public-API compile coverage and a library usage example.
@@ -71,7 +71,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 **Status: Initial read-only frontend implemented; validation and refinement in progress**
 
 ### Initial foundation
-- [x] Add a separate `gui/` package depending on the shared library.
+- [x] Add a separate <code>gui/</code> package depending on the shared library.
 - [x] Add GTK4 navigation for overview, interfaces, routes, policy rules, services/DNS, and diagnostics.
 - [x] Display the shared core snapshot directly without parsing CLI output.
 - [x] Add manual refresh with explicit loading and error states.
@@ -100,7 +100,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 **Status: Workflow prepared; awaiting the first matching version tag.**
 
-- [x] Trigger release builds when a `v*` tag is pushed.
+- [x] Trigger release builds when a <code>v*</code> tag is pushed.
 - [x] Build separate CLI and GTK4 desktop executables for Linux x86_64.
 - [x] Verify the tag matches the root Cargo package version.
 - [x] Attach binaries, runtime notes, and SHA-256 checksums to a GitHub Release.
@@ -109,15 +109,17 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Later milestone — Publish the shared Rust package to crates.io
 
-**Status: Planned; not published.**
+**Status: Package metadata and licensing prepared; publication not yet performed.**
 
-- [ ] Decide the project's open-source license and add the matching license file and Cargo metadata.
-- [ ] Review the published file set with `cargo package --list`.
-- [ ] Verify package contents and compilation with `cargo publish --dry-run`.
-- [ ] Publish the `dex-inspector` package, exposing the `dex_inspector` library crate.
+- [x] Select the dual <code>MIT OR Apache-2.0</code> license.
+- [x] Add both complete license texts and Cargo license metadata.
+- [x] Exclude the separate GTK4 frontend from the root library/CLI crate archive.
+- [ ] Review the published file set with <code>cargo package --list</code>.
+- [ ] Verify package contents and compilation with <code>cargo publish --dry-run</code>.
+- [ ] Publish the <code>dex-inspector</code> package, exposing the <code>dex_inspector</code> library crate.
 - [ ] Document the library API and supported Linux data-source requirements for downstream consumers.
 
-The root `dex-inspector` package contains the reusable library and CLI. The GTK4 frontend remains a separate package and is not required by library consumers.
+The root <code>dex-inspector</code> package contains the reusable library and CLI. The GTK4 frontend remains a separate package and is not required by library consumers.
 
 ## Later research — Application-specific routing
 

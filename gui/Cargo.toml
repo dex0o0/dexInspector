@@ -3,7 +3,9 @@ name = "dex-inspector-gtk"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.92"
-description = "Native GTK4 desktop frontend for DexInspector"
+description = "Native GTK4 desktop frontend for DexInspector's read-only Linux network inspection core"
+repository = "https://github.com/dex0o0/dexInspector"
+license = "MIT OR Apache-2.0"
 
 [dependencies]
 dex-inspector = { path = ".." }
