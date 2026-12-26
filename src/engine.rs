@@ -642,7 +642,9 @@ mod tests {
         };
         let result = inspector
             .run(InspectionRequest {
-                collectors: CollectorSelection::Only([CollectorId::Addresses].into_iter().collect()),
+                collectors: CollectorSelection::Only(
+                    [CollectorId::Addresses].into_iter().collect(),
+                ),
                 collector_timeout_ms: 100,
                 command_timeout_ms: 100,
                 ..InspectionRequest::default()
@@ -710,10 +712,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(result.outcome, InspectionOutcome::Complete);
-        assert_eq!(
-            result.snapshot.collectors[0].state,
-            CollectorState::Skipped
-        );
+        assert_eq!(result.snapshot.collectors[0].state, CollectorState::Skipped);
     }
 
     #[test]
