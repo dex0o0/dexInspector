@@ -1,6 +1,6 @@
 # DexInspector Core Design
 
-**Status: Core A, Core B, and Core C are implemented on `master`; Core D is the next implementation milestone.** The repository has passed core/GUI CI for the merged Core C work and its progress-event ordering follow-up. Arch Linux real-host validation has also been performed; cross-distribution and non-systemd live validation remain open.
+**Status: Core A, Core B, and Core C are implemented on `master`; Core D implementation has started.** The first additive detailed-finding API covers `DNS001` with explicit confidence and field-level evidence references. The repository has passed core/GUI CI for the merged Core C work and its progress-event ordering follow-up. Arch Linux real-host validation has also been performed; cross-distribution and non-systemd live validation remain open.
 
 **Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, provenance records, and validated JSON deserialization are implemented in `src/api.rs`.
 
@@ -266,18 +266,19 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core D — Diagnostic coverage and platform validation
 
-**Status: next milestone; not implemented yet.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules.
+**Status: implementation started.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules. The current implementation checkpoint is the first detailed `DNS001` finding; other rules remain on the legacy API until their coverage can be established safely.
 
 #### D1. Evidence-linked findings and confidence
 
-The current `Snapshot` stores `Evidence` records with stable-in-snapshot IDs, source kinds, subjects, timestamps, and descriptions. Today the engine emits these mainly as collector-level summaries (for example, a collector ID and item count); they do not yet identify each exact field/value that triggered a rule. The current public `Finding` stores evidence as human-readable strings and has no explicit confidence field. Core D must add rule-relevant evidence granularity and connect detailed findings to those concrete observations.
+The current `Snapshot` stores `Evidence` records with stable-in-snapshot IDs, source kinds, optional subjects, timestamps, and descriptions. Newly generated records now identify their collector in `subject`, while older snapshots may omit it. The public `Finding` remains unchanged and stores evidence as human-readable strings without explicit confidence. The first additive API introduces `DetailedFinding`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)`. Its initial `DNS001` result links the resolver source and empty nameserver list field paths/values to the validated resolver evidence ID. This provides field-level context without changing the existing snapshot or legacy finding structs; it is not yet a replacement for independently addressable per-field evidence records.
 
-- Introduce an additive structured finding representation (exact public type and function names are to be settled during implementation) with a stable rule code, severity, confidence, concise summary, recommendation, and references to evidence IDs in the supplied snapshot.
+- [x] Introduce the additive structured representation with stable code, severity, confidence, summary, recommendation, and references to evidence IDs. The initial public entry point is `diagnose_snapshot_detailed(&Snapshot)` and currently emits `DNS001` only.
 - Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
 - Validate every evidence reference against the containing snapshot; reject or explicitly report dangling and duplicate IDs.
 - Define confidence criteria from source quality: direct and complete observations may support high confidence; indirect or corroborated observations may support medium confidence; weak or ambiguous evidence must never be promoted to high confidence.
 - Preserve `Finding`, `diagnose(&Report)`, and existing serialization as compatibility surfaces. Prefer a new detailed snapshot-diagnosis API and a legacy projection over adding mandatory fields to public structs used by downstream code.
-- When a required collector is unavailable, unsupported, skipped, timed out, cancelled, failed, or only partially complete, the dependent rule must not treat the missing data as a negative observation. It should return no finding or an explicit indeterminate rule outcome.
+- When a required collector is unavailable, unsupported, skipped, timed out, cancelled, failed, or ambiguously partial, the dependent rule must not treat the missing data as a negative observation. The initial DNS rule accepts only a complete resolver collection or the specific `DNS_NAMESERVERS_EMPTY` partial outcome and lowers confidence for that partial case.
+- Detailed route-absence rules remain disabled until snapshot metadata preserves interface-filter/request scope; otherwise a filtered view could be misrepresented as global absence.
 
 #### D2. Rule contracts and catalog
 
