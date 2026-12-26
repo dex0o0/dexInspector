@@ -23,7 +23,7 @@
 
 > **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
 
-**Development status:** Core A, B, and C are implemented on `master`. The latest merged follow-up is PR #18, which corrected collector progress-event ordering. Core D is the next milestone: stronger evidence-linked diagnostics and broader platform validation. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), and [Core D validation plan](docs/core-d-validation.md).
+**Development status:** Core A, B, and C are implemented on `master`. Core D implementation has started with an additive, offline detailed-finding API for `DNS001`. It adds explicit confidence and field-level report references tied to snapshot provenance; broader rule coverage and platform validation remain in progress. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), and [Core D validation plan](docs/core-d-validation.md).
 
 DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can ask the kernel which route it would use for a destination and run conservative, evidence-based checks against the collected snapshot — without adding routes, changing DNS, or touching firewall rules.
 
@@ -41,7 +41,7 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **Route explanation** | Kernel-backed IPv4/IPv6 lookups with optional source address, UID, firewall mark, input interface, and output interface selectors. |
 | **Diagnostics** | Conservative observations for empty observed nameserver lists, global addresses without an observed default route, and incomplete snapshots. Findings are not connectivity tests or automatic repair instructions. |
 
-The current diagnostics baseline uses stable codes `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. A missing nameserver or default route is only an observation when its required source data is available. Snapshot provenance currently records collector-level summaries, while the public finding model carries human-readable evidence strings rather than links to the exact supporting observations. Core D will add finer-grained evidence references and explicit confidence without turning ambiguous or unavailable data into high-confidence findings.
+The legacy diagnostics baseline uses stable codes `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. The first Core D slice adds `diagnose_snapshot_detailed(&Snapshot)`, which emits a structured `DNS001` only when the resolver source was read and its provenance is present. It separates confidence from severity and includes field paths and observed values linked to the snapshot's evidence ID. Other detailed rules remain gated: route absence cannot be asserted safely until the snapshot also records whether collection was interface-filtered.
 
 ### One core, three ways to use it
 
@@ -166,6 +166,7 @@ The current repository API includes:
 - <code>dex_inspector::explain_route_query(RouteQuery)</code> for a selector-aware kernel route lookup.
 - <code>dex_inspector::compare_snapshots(&Snapshot, &Snapshot)</code> for conservative offline change reports.
 - <code>dex_inspector::diagnose_snapshot(&Snapshot)</code> for validated offline findings, including structured collection issues.
+- <code>dex_inspector::diagnose_snapshot_detailed(&Snapshot)</code> for additive findings with explicit confidence and validated evidence references.
 - <code>dex_inspector::diagnose(&Report)</code> for conservative findings derived from an existing snapshot.
 - Public report, route-lookup, and finding models under <code>dex_inspector::model</code>.
 
@@ -239,7 +240,7 @@ cargo test --manifest-path gui/Cargo.toml --all-targets
 ## Project status
 
 - **Core A–C:** implemented on `master`; typed contracts, seven collectors, bounded Linux execution, cancellation, partial snapshots, selector-aware route queries, offline snapshot comparison, and offline snapshot diagnosis are available in the repository source.
-- **Core D:** next milestone; structured finding-to-evidence references, explicit confidence, rule documentation, wider fixture coverage, and cross-environment validation are planned. No Core D implementation is claimed yet.
+- **Core D:** implementation started. The first detailed API covers the resolver observation `DNS001`; remaining rules, request-scope provenance, broader fixture coverage, and cross-environment validation are still in progress.
 - **Live platform validation:** the maintainer has run the full seven-collector inspection on Arch Linux. This is one real-host validation, not a claim of broad distribution support.
 - **CI:** GitHub Actions checks formatting, Clippy, and tests for the core and GTK4 packages on `ubuntu-latest`; this is not a substitute for live validation on multiple distributions or a non-systemd host.
 - **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented; substantial UI/UX redesign remains deferred until Core A–D exit gates are accepted.
