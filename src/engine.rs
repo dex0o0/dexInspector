@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
 const COLLECTOR_POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -112,16 +112,14 @@ impl Inspector {
             let collector_started_at_unix_ms = self.platform.unix_time_ms();
             let collector_started = Instant::now();
 
-            let execution = if cancellation.is_cancelled() {
-                cancelled_execution(collector_id)
+            let (execution, updated_report) = if cancellation.is_cancelled() {
+                (cancelled_execution(collector_id), None)
             } else {
-                self.run_collector(
-                    collector,
-                    &request,
-                    cancellation,
-                    &report,
-                )
+                self.run_collector(collector, &request, cancellation, &report)
             };
+            if let Some(updated_report) = updated_report {
+                report = updated_report;
+            }
 
             let duration_ms = collector_started
                 .elapsed()
@@ -234,7 +232,7 @@ impl Inspector {
         request: &InspectionRequest,
         cancellation: &CancellationToken,
         report: &Report,
-    ) -> CollectorExecution {
+    ) -> (CollectorExecution, Option<Report>) {
         let collector_id = collector.id();
         let child_cancellation = cancellation.child_token();
         let request = request.clone();
@@ -261,27 +259,27 @@ impl Inspector {
                 // The child token observes parent cancellation. Give the collector
                 // a short opportunity to return its structured cancelled outcome.
                 match receiver.recv_timeout(COLLECTOR_POLL_INTERVAL) {
-                    Ok((execution, _updated_report)) => return execution,
+                    Ok((execution, updated_report)) => return (execution, Some(updated_report)),
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
-                        return cancelled_execution(collector_id);
+                        return (cancelled_execution(collector_id), None);
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         if wait_started.elapsed() >= timeout {
-                            return timed_out_execution(collector_id, timeout);
+                            return (timed_out_execution(collector_id, timeout), None);
                         }
                     }
                 }
             }
 
             match receiver.recv_timeout(COLLECTOR_POLL_INTERVAL) {
-                Ok((execution, _updated_report)) => return execution,
+                Ok((execution, updated_report)) => return (execution, Some(updated_report)),
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    return worker_failed_execution(collector_id);
+                    return (worker_failed_execution(collector_id), None);
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     if wait_started.elapsed() >= timeout {
                         child_cancellation.cancel();
-                        return timed_out_execution(collector_id, timeout);
+                        return (timed_out_execution(collector_id, timeout), None);
                     }
                 }
             }
@@ -381,7 +379,7 @@ mod tests {
         CancellationToken, CollectorId, CollectorSelection, CollectorState, InspectionEvent,
         InspectionOutcome, InspectionRequest,
     };
-    use crate::model::{Report, Route};
+    use crate::model::Route;
     use crate::platform::{
         AddressFamily, CommandOutput, Platform, PlatformCommand, PlatformError, ServiceUnit,
     };
