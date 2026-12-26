@@ -575,6 +575,10 @@ mod tests {
             .collectors
             .iter()
             .all(|result| result.state == CollectorState::Complete));
+        assert!(snapshot.scope.as_ref().unwrap().is_unfiltered());
+        assert!(snapshot.evidence.iter().any(|item| {
+            item.subject.as_deref() == Some(CollectorId::Addresses.as_str())
+        }));
     }
 
     #[test]
@@ -602,6 +606,10 @@ mod tests {
             .unwrap();
         assert_eq!(routes.state, CollectorState::Partial);
         assert_eq!(result.snapshot.issues.len(), 1);
+        assert!(result.snapshot.evidence.iter().any(|item| {
+            item.source == EvidenceSource::CollectionIssue
+                && item.subject.as_deref() == Some("routes:ROUTES_IPV6_QUERY_FAILED")
+        }));
     }
 
     #[test]
@@ -622,6 +630,10 @@ mod tests {
         assert_eq!(result.snapshot.collectors.len(), 2);
         assert_eq!(result.snapshot.report.interfaces.len(), 1);
         assert!(result.snapshot.report.dns.nameservers.is_empty());
+        assert_eq!(
+            result.snapshot.scope.as_ref().unwrap().interface_filter.as_deref(),
+            None
+        );
     }
 
     #[test]
