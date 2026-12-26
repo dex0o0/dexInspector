@@ -5,7 +5,7 @@
 //! omitted coverage rather than being mistaken for entity removals.
 
 use crate::api::{
-    CollectorId, CollectorState, RunId, Snapshot, SnapshotScope, SnapshotValidationError,
+    CollectorId, CollectorState, RunId, Snapshot, SnapshotValidationError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -436,7 +436,7 @@ mod tests {
     use super::{compare_snapshots, SnapshotChangeKind, SnapshotEntity};
     use crate::api::{
         CollectorId, CollectorResult, CollectorState, Evidence, EvidenceSource, RunId, Snapshot,
-        SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
+        SnapshotMetadata, SnapshotScope, SNAPSHOT_SCHEMA_VERSION,
     };
     use crate::model::{
         DnsConfig, DnsOwnership, NetworkInterface, NetworkServices, Report, Route,
