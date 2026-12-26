@@ -1,12 +1,12 @@
 # DexInspector Roadmap
 
-DexInspector is a read-only Linux network inspection tool and reusable Rust library. The roadmap prioritizes trustworthy system discovery, a shared core API, and an optional native desktop interface.
+DexInspector is a read-only Linux network inspection tool with a reusable Rust core, CLI, and optional native desktop frontend. The roadmap prioritizes trustworthy system discovery, a shared core API, and a desktop interface that never silently changes system state.
 
 ## Project principles
 
 - **Read-only by default:** discovery must never change interfaces, routes, policy rules, DNS, firewall state, or services.
 - **One source of truth:** CLI and GUI consume the same Rust core models and discovery functions.
-- **Keep the CLI lightweight:** GTK dependencies belong only to the GUI application, never to the core library or CLI.
+- **Keep the CLI lightweight:** GTK dependencies belong only to the separate GUI package, never to the core library or CLI.
 - **Evidence over guesses:** report the source and confidence of inferred ownership; do not claim a service controls DNS merely because it is running.
 - **No background daemon in the initial desktop release:** refresh on demand and keep system inspection transparent.
 
@@ -68,18 +68,23 @@ DexInspector is a read-only Linux network inspection tool and reusable Rust libr
 
 ## Milestone 3 — Native GTK4 desktop application
 
-**Status: Planned; implementation has not started**
+**Status: Initial read-only frontend implemented; validation and refinement in progress**
 
-**UI technology:** GTK4 with the `gtk4-rs` Rust bindings.
+### Initial foundation
+- [x] Add a separate `gui/` package depending on the shared library.
+- [x] Add GTK4 navigation for overview, interfaces, routes, policy rules, services/DNS, and diagnostics.
+- [x] Display the shared core snapshot directly without parsing CLI output.
+- [x] Add manual refresh with explicit loading and error states.
+- [x] Run inspection and route lookup work on background threads; update GTK only on the main thread.
+- [x] Add destination-only IPv4/IPv6 route explanation using the shared library API.
+- [x] Keep the GUI read-only and preserve the CLI as a first-class interface.
+- [x] Add GTK development dependencies and GUI checks to CI.
 
-- [ ] Add a separate GUI package/binary that depends on the shared core.
-- [ ] Build an overview and navigation for interfaces, routes, policy rules, network services, and DNS ownership.
-- [ ] Add detail views for individual interfaces and destination route lookups.
-- [ ] Display DNS ownership evidence and confidence instead of presenting guesses as facts.
-- [ ] Add manual refresh and clear loading, empty, partial-data, and error states.
-- [ ] Keep inspection work off the GTK main thread where necessary.
-- [ ] Preserve the CLI as a first-class interface.
-- [ ] Do not add network-configuration controls in the initial GUI.
+### Follow-up work
+- [ ] Validate build and runtime behavior on the maintainer's Arch Linux desktop.
+- [ ] Refine density, layout, and detailed interface/route views after real-device feedback.
+- [ ] Improve partial-data presentation and diagnostics filtering.
+- [ ] Add focused UI/helper tests where they provide value without requiring a display server.
 
 **Exit criteria:** GUI builds independently, displays the same core snapshot as the CLI, remains responsive during refresh, and performs no network-configuration writes.
 
