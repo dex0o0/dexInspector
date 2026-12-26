@@ -464,6 +464,10 @@ fn has_collector_issues(snapshot: &Snapshot, collector: CollectorId) -> bool {
 }
 
 fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool {
+    if !matches!(family, "ipv4" | "ipv6") {
+        return false;
+    }
+
     let Some(result) = collector_result(snapshot, CollectorId::Routes) else {
         return false;
     };
@@ -1290,6 +1294,28 @@ mod tests {
             inspection_finding.validate_against(&snapshot),
             Err(DetailedFindingValidationError::EvidenceCollectorMismatch(_))
                 | Err(DetailedFindingValidationError::EvidenceValueMismatch(_))
+        ));
+    }
+
+    #[test]
+    fn evidence_validation_rejects_unknown_route_family_paths() {
+        let mut snapshot = fixture_snapshot();
+        add_global_address(&mut snapshot, "eth0", "ipv4", "192.0.2.10");
+        let mut detailed = diagnose_snapshot_detailed(&snapshot)
+            .unwrap()
+            .into_iter()
+            .find(|finding| finding.code == "ROUTE001-IPV4")
+            .unwrap();
+        let route_reference = detailed
+            .evidence
+            .iter_mut()
+            .find(|reference| reference.field_path.starts_with("report.routes["))
+            .unwrap();
+        route_reference.field_path = "report.routes[family=unknown].default_route".into();
+
+        assert!(matches!(
+            detailed.validate_against(&snapshot),
+            Err(DetailedFindingValidationError::EvidenceValueMismatch(_))
         ));
     }
 
