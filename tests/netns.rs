@@ -113,7 +113,10 @@ fn inspector_reads_a_disposable_network_namespace() {
             .args(["-4", "route", "del", "default", "dev", "di0"])
             .status()
             .expect("failed to remove the test-only route inside the namespace");
-        assert!(removed.success(), "could not remove the namespace-only default route");
+        assert!(
+            removed.success(),
+            "could not remove the namespace-only default route"
+        );
 
         let without_default = inspector
             .run(InspectionRequest {
