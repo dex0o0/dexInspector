@@ -468,8 +468,11 @@ impl Collector for DnsOwnershipCollector {
             Ok(target) => target,
             Err(error) => {
                 let issue = platform_issue(self.id(), error);
+                let detection_target = symlink_target
+                    .as_deref()
+                    .map(absolute_resolver_link_target);
                 let (owner_hint, confidence, evidence) =
-                    infer_dns_owner(symlink_target.as_deref(), &report.dns.nameservers);
+                    infer_dns_owner(detection_target.as_deref(), &report.dns.nameservers);
                 report.dns_ownership = DnsOwnership {
                     resolver_file: RESOLV_CONF.into(),
                     is_symlink: symlink_target.is_some(),
@@ -483,7 +486,10 @@ impl Collector for DnsOwnershipCollector {
             }
         };
 
-        let detection_target = resolved_target.as_deref().or(symlink_target.as_deref());
+        let absolute_link_target = symlink_target
+            .as_deref()
+            .map(absolute_resolver_link_target);
+        let detection_target = resolved_target.as_deref().or(absolute_link_target.as_deref());
         let (owner_hint, confidence, evidence) =
             infer_dns_owner(detection_target, &report.dns.nameservers);
 
@@ -879,6 +885,17 @@ fn parse_systemd_service_status(input: &str, unit: &str) -> Option<SystemdUnitSt
     })
 }
 
+fn absolute_resolver_link_target(target: &Path) -> PathBuf {
+    if target.is_absolute() {
+        target.to_path_buf()
+    } else {
+        Path::new(RESOLV_CONF)
+            .parent()
+            .unwrap_or_else(|| Path::new("/"))
+            .join(target)
+    }
+}
+
 fn resolver_source_path(platform: &dyn Platform) -> String {
     match platform.read_link(RESOLV_CONF) {
         Ok(Some(target)) if target.is_absolute() => target.display().to_string(),
@@ -1014,6 +1031,12 @@ mod tests {
         );
         assert_eq!(infer_dns_owner(None, &["127.0.0.53".into()]).1, "medium");
         assert_eq!(infer_dns_owner(None, &["192.0.2.53".into()]).0, None);
+        assert_eq!(
+            resolver_owner_for_target(&absolute_resolver_link_target(Path::new(
+                "../run/systemd/resolve/stub-resolv.conf"
+            ))),
+            Some("systemd-resolved")
+        );
     }
 
     #[test]
