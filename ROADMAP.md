@@ -96,6 +96,29 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 - [ ] Document supported data sources and detection limitations.
 - [ ] Add packaging/build instructions for the CLI and optional GTK application.
 
+## Tagged Linux binary releases
+
+**Status: Workflow prepared; awaiting the first matching version tag.**
+
+- [x] Trigger release builds when a `v*` tag is pushed.
+- [x] Build separate CLI and GTK4 desktop executables for Linux x86_64.
+- [x] Verify the tag matches the root Cargo package version.
+- [x] Attach binaries, runtime notes, and SHA-256 checksums to a GitHub Release.
+- [ ] Validate the first tagged release.
+- [ ] Add other architectures or distributions after defining a reliable validation matrix.
+
+## Later milestone — Publish the shared Rust package to crates.io
+
+**Status: Planned; not published.**
+
+- [ ] Decide the project's open-source license and add the matching license file and Cargo metadata.
+- [ ] Review the published file set with `cargo package --list`.
+- [ ] Verify package contents and compilation with `cargo publish --dry-run`.
+- [ ] Publish the `dex-inspector` package, exposing the `dex_inspector` library crate.
+- [ ] Document the library API and supported Linux data-source requirements for downstream consumers.
+
+The root `dex-inspector` package contains the reusable library and CLI. The GTK4 frontend remains a separate package and is not required by library consumers.
+
 ## Later research — Application-specific routing
 
 Application-specific routing is deliberately outside the initial read-only milestones.
