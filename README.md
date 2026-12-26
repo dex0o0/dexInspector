@@ -41,7 +41,7 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **Route explanation** | Kernel-backed IPv4/IPv6 lookups with optional source address, UID, firewall mark, input interface, and output interface selectors. |
 | **Diagnostics** | Conservative observations for empty observed nameserver lists, global addresses without an observed default route, and incomplete snapshots. Findings are not connectivity tests or automatic repair instructions. |
 
-The current diagnostics baseline uses stable codes `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. A missing nameserver or default route is only an observation when its required source data is available; the current public finding model still carries human-readable evidence strings. Core D will add structured evidence references and explicit confidence without turning ambiguous or unavailable data into high-confidence findings.
+The current diagnostics baseline uses stable codes `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. A missing nameserver or default route is only an observation when its required source data is available. Snapshot provenance currently records collector-level summaries, while the public finding model carries human-readable evidence strings rather than links to the exact supporting observations. Core D will add finer-grained evidence references and explicit confidence without turning ambiguous or unavailable data into high-confidence findings.
 
 ### One core, three ways to use it
 
