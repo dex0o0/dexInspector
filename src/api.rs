@@ -304,7 +304,7 @@ pub struct SnapshotMetadata {
 
 /// An enriched snapshot. The legacy Report remains embedded unchanged so
 /// existing consumers can migrate without a breaking model rewrite.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub metadata: SnapshotMetadata,
     pub report: crate::model::Report,
@@ -378,7 +378,7 @@ pub enum InspectionOutcome {
 }
 
 /// Final result of one inspection run.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InspectionResult {
     pub outcome: InspectionOutcome,
     pub snapshot: Snapshot,
@@ -528,7 +528,8 @@ impl std::error::Error for SnapshotValidationError {}
 #[cfg(test)]
 mod tests {
     use super::{
-        CancellationToken, CollectorId, CollectorSelection, CollectorState, InspectionEvent,
+        CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId,
+        CollectorSelection, CollectorState, Evidence, EvidenceSource, InspectionEvent,
         InspectionOutcome, InspectionRequest, RequestValidationError, RunId, Snapshot,
         SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
     };
@@ -658,24 +659,83 @@ mod tests {
                 started_at_unix_ms: Some(1_000),
                 duration_ms: Some(12),
                 items_collected: Some(2),
-                issue_codes: Vec::new(),
+                issue_codes: vec!["IFACE001".into()],
             }],
-            issues: Vec::new(),
-            evidence: Vec::new(),
+            issues: vec![CollectionIssue {
+                code: "IFACE001".into(),
+                collector: Some(CollectorId::Interfaces),
+                severity: CollectionIssueSeverity::Warning,
+                message: "one interface attribute could not be read".into(),
+            }],
+            evidence: vec![Evidence {
+                id: "ev-iface-1".into(),
+                source: EvidenceSource::Sysfs,
+                subject: Some("enp4s0".into()),
+                observed_at_unix_ms: Some(1_010),
+                description: "interface metadata read from sysfs".into(),
+            }],
         };
 
         snapshot.validate().unwrap();
         let encoded = serde_json::to_string(&snapshot).unwrap();
         let decoded: Snapshot = serde_json::from_str(&encoded).unwrap();
         decoded.validate().unwrap();
+        assert_eq!(decoded, snapshot);
         assert_eq!(decoded.metadata.run_id.as_str(), "test-run_01");
 
-        let mut invalid = decoded;
+        let mut invalid = decoded.clone();
         invalid.metadata.duration_ms += 1;
         assert!(matches!(
             invalid.validate(),
             Err(super::SnapshotValidationError::DurationMismatch)
         ));
+
+        let mut invalid_report = decoded.clone();
+        invalid_report.report.schema_version += 1;
+        assert!(matches!(
+            invalid_report.validate(),
+            Err(super::SnapshotValidationError::UnsupportedReportSchemaVersion { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_duplicate_evidence_identifiers() {
+        let mut snapshot = Snapshot {
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("evidence-check").unwrap(),
+                started_at_unix_ms: 1,
+                completed_at_unix_ms: 2,
+                duration_ms: 1,
+            },
+            report: empty_report(),
+            collectors: Vec::new(),
+            issues: Vec::new(),
+            evidence: vec![
+                Evidence {
+                    id: "ev-1".into(),
+                    source: EvidenceSource::Sysfs,
+                    subject: None,
+                    observed_at_unix_ms: None,
+                    description: "first".into(),
+                },
+                Evidence {
+                    id: "ev-1".into(),
+                    source: EvidenceSource::Sysfs,
+                    subject: None,
+                    observed_at_unix_ms: None,
+                    description: "duplicate".into(),
+                },
+            ],
+        };
+
+        assert!(matches!(
+            snapshot.validate(),
+            Err(super::SnapshotValidationError::DuplicateEvidenceId(id)) if id == "ev-1"
+        ));
+
+        snapshot.evidence.pop();
+        snapshot.validate().unwrap();
     }
 
     #[test]
