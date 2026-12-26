@@ -1,10 +1,10 @@
 # DexInspector Core Design
 
-**Status: target architecture with Core A implemented and Core B implementation in progress.** The checklist below separates implemented behavior from remaining validation and hardening work.
+**Status: target architecture with Core A and Core B implemented; combined CI passed.** Real-host validation and the next hardening refinements remain. The checklist below separates implemented behavior from remaining validation.
 
 **Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, and validated JSON deserialization are implemented in `src/api.rs`.
 
-**Core B implementation checkpoint:** the repository now has seven independent collectors in `src/collectors.rs`, an internal fakeable `Platform` boundary and Linux adapter in `src/platform.rs`, and the orchestration engine in `src/engine.rs`. `Inspector::linux`, `run`, and `run_with_observer` connect the request/event contracts to the Linux collectors. Legacy `inspect` and `explain_route` are compatibility wrappers over the same bounded platform path. Collectors return separate complete/partial/unavailable/unsupported/timed-out/skipped/cancelled/failed states; source issues do not erase successful sections. The adapter uses only typed allowlisted commands, no shell, output limits, command deadlines, and child-process cancellation. Fixture tests cover full snapshots, selective collectors, partial route-family failure, collector deadlines, cancellation, optional-source skipping, and event order. CI verification on the latest combined revision and real-host smoke testing remain pending.
+**Core B implementation checkpoint:** the repository now has seven independent collectors in `src/collectors.rs`, an internal fakeable `Platform` boundary and Linux adapter in `src/platform.rs`, and the orchestration engine in `src/engine.rs`. `Inspector::linux`, `run`, and `run_with_observer` connect the request/event contracts to the Linux collectors. Legacy `inspect` and `explain_route` are compatibility wrappers over the same bounded platform path. Collectors return separate complete/partial/unavailable/unsupported/timed-out/skipped/cancelled/failed states; source issues do not erase successful sections. The adapter uses only typed allowlisted commands, no shell, output limits, command deadlines, and child-process cancellation. Fixture tests cover full snapshots, selective collectors, partial route-family failure, collector deadlines, cancellation, optional-source skipping, relative resolver symlinks, and event order. Combined CI passed on commit `c6e3da3` (run `51928057835`). Real-host smoke testing remains pending.
 
 ## 1. Product direction
 
@@ -230,7 +230,7 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core B — Collector and adapter isolation
 
-**Status: implementation present on this PR; latest CI verification pending.**
+**Status: implemented on this PR; combined CI passed.**
 
 - [x] Split discovery into independent collectors for interfaces, addresses, routes, policy rules, DNS configuration, DNS ownership, and services.
 - [x] Add an internal fakeable filesystem/command platform port and a Linux adapter.
@@ -239,8 +239,8 @@ The order is intentional: do not redesign the desktop experience while its under
 - [x] Enforce per-collector deadlines and preserve unaffected report sections on recoverable failures.
 - [x] Connect legacy `inspect` and `explain_route` APIs to the same engine/platform path.
 - [x] Add fixture tests for full snapshots, selective execution, partial source failure, timeout, cancellation, and optional-source skip behavior.
-- [ ] Verify formatting, Clippy, core tests, and GUI tests on the latest combined Core A+B revision.
-- [ ] Validate the real Linux adapter on the maintainer's Arch desktop and refine the clock/test port boundary.
+- [x] Verify core/GUI formatting, Clippy, and tests on the combined Core A+B revision (CI run `51928057835`).
+- [ ] Validate the real Linux adapter on the maintainer's Arch desktop and refine monotonic-clock/test-port injection.
 
 **Exit gate:** every collector is fixture-testable without reading the developer's host; command and collector deadlines are enforced; one failed optional source cannot discard successful data.
 
