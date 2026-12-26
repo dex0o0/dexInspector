@@ -103,7 +103,7 @@ fn inspector_reads_a_disposable_network_namespace() {
         return;
     }
 
-    if env::var(ENABLE_ENV).as_deref() != Ok("1") {
+    if env::var(ENABLE_ENV).ok().as_deref() != Some("1") {
         report_skip(&format!("set {ENABLE_ENV}=1 to opt in"));
         return;
     }
