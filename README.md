@@ -245,7 +245,7 @@ sudo -v
 DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture
 ```
 
-The test creates a disposable network namespace with a dummy interface and test-only route. It does not change host routes or DNS. GitHub Actions exposes the same test as a manual `workflow_dispatch` option.
+The test creates a disposable network namespace with a dummy interface and test-only route, verifies the kernel lookup, then checks the detailed missing-default-route finding after deleting that route inside the namespace. It does not change host routes or DNS. GitHub Actions exposes the same test as a manual `workflow_dispatch` option.
 
 ## Project status
 
