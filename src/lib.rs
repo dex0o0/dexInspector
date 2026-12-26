@@ -20,7 +20,8 @@ pub mod model;
 
 pub use comparison::{
     compare_snapshots, SnapshotChange, SnapshotChangeKind, SnapshotComparison,
-    SnapshotComparisonError, SnapshotComparisonOmission, SnapshotEntity,
+    SnapshotComparisonError, SnapshotComparisonOmission, SnapshotComparisonOmissionReason,
+    SnapshotEntity,
     SNAPSHOT_COMPARISON_SCHEMA_VERSION,
 };
 pub use detailed_diagnostics::{
