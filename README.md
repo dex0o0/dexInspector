@@ -1,174 +1,207 @@
-# DexInspector
+<div align="center">
+  <h1>DexInspector</h1>
+  <p><strong>Know your network. Change nothing.</strong></p>
+  <p>A read-only network intelligence toolkit for Linux — built with Rust.</p>
+  <p>
+    <a href="https://github.com/dex0o0/dexInspector/actions/workflows/ci.yml"><img src="https://github.com/dex0o0/dexInspector/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status"></a>
+    <img src="https://img.shields.io/badge/platform-Linux-informational?logo=linux&logoColor=white" alt="Linux">
+    <img src="https://img.shields.io/badge/Rust-stable-orange?logo=rust" alt="Rust stable">
+    <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT OR Apache-2.0">
+  </p>
+  <p>
+    <a href="#what-it-shows">Explore capabilities</a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#rust-library">Rust library</a> ·
+    <a href="#releases">Releases</a>
+  </p>
+</div>
 
-**A read-only Linux network inspection library, CLI, and GTK4 desktop application written in Rust.**
+---
 
-DexInspector collects a structured snapshot of local network state and asks the Linux kernel to resolve destination-only route lookups. Its reusable Rust library is the source of truth for the CLI and desktop frontend. The project does not modify interfaces, routes, policy rules, DNS configuration, firewall state, or services.
+> **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
 
-## Project status
+DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can also ask the kernel which route it would use for a destination — without adding routes, changing DNS, or touching firewall rules.
 
-- **Milestone 1 — Network and DNS discovery:** implemented and validated on the maintainer's Arch Linux system.
-- **Milestone 2 — Shared Rust core:** merged. The CLI uses the public `dex_inspector` library API; a public API compile test and library example are included.
-- **Milestone 3 — GTK4 desktop application:** initial read-only frontend merged; runtime validation and UI refinement remain in progress.
-- **Tagged Linux binary releases:** workflow is prepared; the first release requires a matching version tag.
-- **Milestone 4 — Cross-distribution validation and hardening:** planned.
+One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop app, and a reusable library API.
 
-See [ROADMAP.md](ROADMAP.md) for the current checklist and [docs/architecture.md](docs/architecture.md) for implementation boundaries.
+## What it shows
 
-## Current capabilities
+| Area | What you can inspect |
+| --- | --- |
+| **Interfaces** | Link state, carrier, interface index, MAC address, MTU, and IPv4/IPv6 addresses. |
+| **Routes** | IPv4 and IPv6 routes across routing tables, including gateways, devices, tables, and metrics when available. |
+| **Policy routing** | Rule priorities, selectors, and lookup actions for both address families. |
+| **DNS** | Nameservers, search domains, resolver options, and <code>/etc/resolv.conf</code> source information. |
+| **Service discovery** | Known network-manager, routing-helper, and resolver systemd units — observed, never controlled. |
+| **Route explanation** | A kernel-backed lookup for an IPv4 or IPv6 destination, with a structured <code>resolved</code> or <code>unreachable</code> result. |
+| **Diagnostics** | Warnings for missing tools, unavailable sources, and partial inspection results. |
 
-- Discover interfaces from `/sys/class/net`.
-- Read interface index, MAC address, MTU, operational state, carrier state, and assigned IPv4/IPv6 addresses.
-- Inspect IPv4 and IPv6 routes across routing tables.
-- List IPv4 and IPv6 policy-routing rules, including their selectors and lookup actions.
-- Put default routes at the top of the route report for readability.
-- Explain the kernel's selected route for an IPv4 or IPv6 destination using `ip route get`, including a structured unreachable result when the kernel reports no route.
-- Read nameserver, search-domain, and resolver-option entries from `/etc/resolv.conf`.
-- Inspect known network-manager, routing-helper, and DNS-resolver systemd units without changing service state.
-- Report `/etc/resolv.conf` symlink evidence and a confidence-labelled resolver owner hint.
-- Print a human-readable report or a versioned JSON document.
-- Report unavailable tools and partial inspection failures as diagnostics where possible.
-- Display the shared inspection report in a native GTK4 desktop interface with manual refresh.
-- Explain an IPv4 or IPv6 destination route from the desktop interface using a kernel-backed read-only lookup.
+### One core, three ways to use it
 
-## Requirements
+| Interface | Best for | Entry point |
+| --- | --- | --- |
+| **CLI** | Scripts, terminal workflows, and JSON output. | <code>dex-inspector</code> |
+| **GTK4 app** | Browsing the same report in a native desktop window. | <code>dex-inspector-gtk</code> |
+| **Rust library** | Building another tool or frontend on top of structured report models. | <code>dex_inspector</code> |
 
-### CLI and library
+The CLI and GUI consume the same library models. A frontend does not need to launch the CLI or parse terminal output.
 
-- Linux with a mounted `/sys` filesystem.
-- iproute2 (the `ip` command) for address, route, and policy-rule inspection.
-- systemd/`systemctl` for optional service-state discovery; non-systemd systems remain supported with this section reported as unavailable.
+## Quick start
+
+### Requirements
+
+- Linux with <code>/sys</code> mounted.
+- <code>iproute2</code> (<code>ip</code>) for address, route, and policy-rule discovery.
+- <code>systemd</code> is optional. Without it, service-state discovery is reported as unavailable.
 - Rust stable and Cargo to build from source.
 
-### Optional GTK4 desktop application
+DexInspector does not require root privileges for its normal inspection workflow.
 
-- GTK 4 development libraries and `pkg-config`.
-- Rust 1.92 or newer for the current GTK4 Rust bindings.
-
-On Arch Linux, install the GUI build dependencies with:
+### Build the CLI
 
 ```sh
-sudo pacman -S gtk4 pkgconf
+git clone https://github.com/dex0o0/dexInspector.git
+cd dexInspector
+
+cargo build --release --locked
 ```
 
-The GUI is a separate package. GTK dependencies are not part of the CLI or shared library dependency graph.
-
-## Build and run
-
-### CLI
+Run a full report:
 
 ```sh
-cargo build --release
-
-# Full report
 ./target/release/dex-inspector
+```
 
-# JSON report
+Or use focused commands:
+
+```sh
+# Machine-readable network snapshot
 ./target/release/dex-inspector inspect --json
 
-# One interface
+# Inspect one interface
 ./target/release/dex-inspector inspect --interface wlan0
 
-# Explain IPv4 or IPv6 route selection
+# Ask the kernel how it would route a destination
 ./target/release/dex-inspector route explain 8.8.8.8
 ./target/release/dex-inspector route explain 2001:4860:4860::8888
 
-# JSON route result
+# Machine-readable route explanation
 ./target/release/dex-inspector route explain 8.8.8.8 --json
 ```
 
-### GTK4 desktop application
+### Build the GTK4 desktop app
+
+The desktop frontend is a separate package. GTK dependencies stay out of the CLI and library dependency graph.
+
+On Arch Linux:
+
+```sh
+sudo pacman -S --needed gtk4 pkgconf
+```
+
+On Debian or Ubuntu:
+
+```sh
+sudo apt install libgtk-4-dev pkg-config
+```
+
+Then launch the app from the repository root:
 
 ```sh
 cargo run --manifest-path gui/Cargo.toml
 ```
 
-The desktop application refreshes its snapshot on demand. System inspection and destination route lookups run on worker threads; GTK widgets are only accessed from the main thread.
+The GUI requires Rust 1.92 or newer with the current GTK bindings. It refreshes on demand; inspection and route lookups run on worker threads so the GTK main thread stays responsive.
 
-## Tagged Linux releases
+## Rust library
 
-After the GTK4 frontend is merged, push a semantic version tag matching the root package version:
-
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The tag workflow builds two Linux x86_64 executables and creates a GitHub Release:
-
-- `dex-inspector-linux-x86_64` — CLI.
-- `dex-inspector-gtk-linux-x86_64` — GTK4 desktop interface.
-- `SHA256SUMS`, `INSTALL.txt`, and `gtk-runtime-dependencies.txt` — integrity and runtime information.
-
-The GUI executable dynamically links GTK4 system libraries; it is not a self-contained desktop bundle. Install the GTK4 runtime package on the target system before launching it. This initial workflow targets Linux x86_64 only.
-
-The workflow verifies that the pushed tag matches the root Cargo package version and refuses to publish a release if the tagged commit does not contain the GUI package.
-
-## Rust library API
-
-The package exposes a library crate named `dex_inspector`:
-
-- `dex_inspector::inspect(Option<&str>)` returns a structured `Report`.
-- `dex_inspector::explain_route(IpAddr)` returns a structured `RouteLookup`.
-- Public report and lookup models are available under `dex_inspector::model`.
-
-Example:
+The root package exposes a reusable library crate named <code>dex_inspector</code>:
 
 ```rust
 use dex_inspector::inspect;
 
 fn main() {
     let report = inspect(None).expect("network inspection failed");
-    println!("interfaces: {}", report.interfaces.len());
+    println!("interfaces found: {}", report.interfaces.len());
 }
 ```
 
-The library performs read-only discovery and has no terminal UI or GTK dependency. Other Rust frontends can depend on the package and render the returned models directly; they should not spawn the CLI or parse its terminal output.
+The public API currently includes:
 
-## Development checks
+- <code>dex_inspector::inspect(Option<&str>)</code> for a structured network snapshot.
+- <code>dex_inspector::explain_route(IpAddr)</code> for a destination route lookup.
+- Public report and lookup models under <code>dex_inspector::model</code>.
 
-Run the same checks used by GitHub Actions:
+The library is read-only and has no terminal UI or GTK dependency. It is designed for other Rust applications to consume the report models directly.
+
+**crates.io status:** publication is planned, but the crate is not published yet. The package metadata and license are being prepared before the package-content audit and first publication.
+
+## Releases
+
+Pushing a version tag that matches the root <code>Cargo.toml</code> version triggers the Linux release workflow.
 
 ```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Each release is intended to include:
+
+- <code>dex-inspector-linux-x86_64</code> — CLI executable.
+- <code>dex-inspector-gtk-linux-x86_64</code> — GTK4 desktop executable.
+- <code>SHA256SUMS</code> — checksums for release assets.
+- <code>INSTALL.txt</code> and <code>gtk-runtime-dependencies.txt</code> — installation and runtime details.
+
+The initial workflow targets Linux x86_64. The GTK4 executable dynamically links to system GTK4 libraries, so it is not a fully self-contained desktop bundle.
+
+Browse the [GitHub Releases](https://github.com/dex0o0/dexInspector/releases) page for published builds.
+
+## Read-only by design
+
+DexInspector is an observer, not a network manager.
+
+- Reads interface metadata from <code>/sys</code> and network state through <code>ip</code> inspection commands.
+- Uses <code>ip route get</code> only to ask the kernel for a destination lookup.
+- Reads resolver configuration from <code>/etc/resolv.conf</code>.
+- Uses <code>systemctl show</code> to inspect service properties; it does not start, stop, enable, disable, or reload units.
+- Does not add, delete, or replace routes or policy rules.
+- Does not edit DNS, firewall, NetworkManager, or interface configuration.
+- Does not run a background daemon.
+- Invokes subprocesses directly with argument arrays rather than through a shell.
+
+DNS ownership is reported as evidence with a confidence-labelled hint. An active service alone is not treated as proof that it owns DNS.
+
+## Development
+
+Run the project checks from the repository root:
+
+```sh
+# Core and CLI
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
 
+# GTK4 frontend
 cargo fmt --manifest-path gui/Cargo.toml --all -- --check
 cargo clippy --manifest-path gui/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path gui/Cargo.toml --all-targets
 ```
 
-## JSON contract
+## Project status
 
-The inspection report includes `schema_version` so consumers can identify the report format. The initial schema version is 1. Its main fields are:
+- **Network and DNS discovery:** implemented and validated on the maintainer's Arch Linux system.
+- **Shared Rust core:** implemented; CLI and GTK4 frontend use the same public API.
+- **GTK4 desktop app:** initial read-only frontend implemented; real-device validation and UI refinement continue.
+- **Tagged binary releases:** workflow is ready for a matching version tag.
+- **crates.io:** planned; not published yet.
 
-- `interfaces`: link metadata and assigned addresses.
-- `routes`: IPv4 and IPv6 routes, including destination, gateway, device, table, and metric when available.
-- `policy_rules`: IPv4 and IPv6 rule selectors and actions, ordered by family and priority.
-- `dns`: nameservers, search domains, resolver options, and the resolver-file source.
-- `network_services`: detected systemd network-manager, routing-helper, and resolver service units with load/active/sub-state values.
-- `dns_ownership`: `/etc/resolv.conf` symlink metadata, resolved target, owner hint, confidence, and supporting evidence.
-- `diagnostics`: component-level warnings when a source is unavailable or incomplete.
+See the [roadmap](ROADMAP.md) for upcoming work and [architecture notes](docs/architecture.md) for implementation boundaries.
 
-The route-explanation command also emits a schema-versioned JSON object with `--json`. Its `status` is `resolved` when the kernel returns a route or `unreachable` when it reports `Network is unreachable` or `No route to host`. In the latter case, `error` preserves the kernel message and route-detail fields are null. Other command failures remain application errors rather than being reported as unreachable routes.
+## License
 
-The timestamp is Unix seconds in `generated_at_unix`. The schema is intended for programmatic use, but it is not yet a stability guarantee for a 1.0 release.
+DexInspector is dual-licensed under your choice of:
 
-## Safety boundary
+- [MIT](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
 
-DexInspector is strictly observational:
-
-- Uses `ip address show`, `ip route show`, `ip rule show`, and `ip route get` only.
-- Uses `systemctl show` only to read service properties; it does not start, stop, enable, disable, or reload services.
-- Does not run `ip route add/del/replace` or `ip rule add/del/flush`.
-- Does not write under `/etc`, `/sys`, or `/proc`.
-- Does not change firewall or NetworkManager configuration.
-- Does not require privileged execution and does not run a daemon.
-- Executes subprocesses directly with argument arrays; no shell is involved.
-- Keeps the initial GTK4 frontend read-only; it exposes no network-configuration actions.
-
-Application-specific routing, policy-rule management, persistent profiles, and automatic rollback are outside the current implementation. They require a separate design with explicit apply, backup, and rollback workflows.
-
-## Project direction
-
-The next GUI work is to refine the native GTK4 experience, improve presentation of partial/error states, and validate the frontend on the maintainer's Arch Linux desktop. Cross-distribution validation follows after the initial desktop flow is stable.
+Unless you explicitly choose otherwise, you may use either license. See the license files for their terms.
