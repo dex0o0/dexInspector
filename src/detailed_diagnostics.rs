@@ -255,7 +255,7 @@ fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
             .issues
             .iter()
             .position(|candidate| std::ptr::eq(candidate, *issue))?;
-        let issue_provenance = issue_evidence(snapshot, issue)?;
+        let issue_provenance = issue_evidence(snapshot, issue, issue_index)?;
         evidence.push(evidence_ref(
             issue_provenance,
             CollectorId::DnsConfiguration,
@@ -392,7 +392,7 @@ fn diagnose_collection_quality(snapshot: &Snapshot) -> Option<DetailedFinding> {
     let mut evidence = Vec::with_capacity(snapshot.issues.len());
     for (index, issue) in snapshot.issues.iter().enumerate() {
         let collector = issue.collector?;
-        let provenance = issue_evidence(snapshot, issue)?;
+        let provenance = issue_evidence(snapshot, issue, index)?;
         evidence.push(evidence_ref(
             provenance,
             collector,
@@ -505,11 +505,17 @@ fn collector_evidence(
     })
 }
 
-fn issue_evidence<'a>(snapshot: &'a Snapshot, issue: &CollectionIssue) -> Option<&'a Evidence> {
+fn issue_evidence<'a>(
+    snapshot: &'a Snapshot,
+    issue: &CollectionIssue,
+    issue_index: usize,
+) -> Option<&'a Evidence> {
     let collector = issue.collector?;
+    let expected_id = format!("issue-{}-{issue_index}", collector.as_str());
     let subject = format!("{}:{}", collector.as_str(), issue.code);
     snapshot.evidence.iter().find(|item| {
-        item.source == EvidenceSource::CollectionIssue
+        item.id == expected_id
+            && item.source == EvidenceSource::CollectionIssue
             && item.subject.as_deref() == Some(subject.as_str())
             && item.description == issue.message
     })
@@ -533,15 +539,20 @@ fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -
     let path = reference.field_path.as_str();
 
     if path == "report.dns.source" {
-        return snapshot.report.dns.source == reference.observed_value;
+        return reference.collector == CollectorId::DnsConfiguration
+            && snapshot.report.dns.source == reference.observed_value;
     }
 
     if path == "report.dns.nameservers" {
-        return serde_json::to_string(&snapshot.report.dns.nameservers)
-            .is_ok_and(|value| value == reference.observed_value);
+        return reference.collector == CollectorId::DnsConfiguration
+            && serde_json::to_string(&snapshot.report.dns.nameservers)
+                .is_ok_and(|value| value == reference.observed_value);
     }
 
     if let Some(rest) = path.strip_prefix("report.interfaces[") {
+        if reference.collector != CollectorId::Addresses {
+            return false;
+        }
         let Some((interface_index, rest)) = rest.split_once("].addresses[") else {
             return false;
         };
@@ -576,7 +587,8 @@ fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -
         .strip_prefix("report.routes[family=")
         .and_then(|value| value.strip_suffix("].default_route"))
     {
-        return reference.observed_value == "absent"
+        return reference.collector == CollectorId::Routes
+            && reference.observed_value == "absent"
             && snapshot
                 .scope
                 .as_ref()
@@ -605,7 +617,11 @@ fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -
         else {
             return false;
         };
+        let expected_id = issue
+            .collector
+            .map(|collector| format!("issue-{}-{index}", collector.as_str()));
         if provenance.source != EvidenceSource::CollectionIssue
+            || provenance.id != expected_id.unwrap_or_default()
             || provenance.subject != expected_subject
             || provenance.description != issue.message
             || issue.collector != Some(reference.collector)
@@ -1079,6 +1095,45 @@ mod tests {
             "INSPECT001"
         )
         .is_none());
+    }
+
+    #[test]
+    fn duplicate_issue_records_keep_distinct_provenance_ids() {
+        let mut snapshot = fixture_snapshot();
+        for _ in 0..2 {
+            add_collection_issue(
+                &mut snapshot,
+                CollectorId::Addresses,
+                "ADDRESS_SOURCE_WARNING",
+                CollectionIssueSeverity::Warning,
+                "the same issue was observed twice",
+            );
+        }
+
+        let inspection_finding = diagnose_snapshot_detailed(&snapshot)
+            .unwrap()
+            .into_iter()
+            .find(|finding| finding.code == "INSPECT001")
+            .unwrap();
+        let issue_references: Vec<_> = inspection_finding
+            .evidence
+            .iter()
+            .filter(|reference| reference.field_path.starts_with("issues["))
+            .collect();
+
+        assert_eq!(issue_references.len(), 2);
+        assert_ne!(
+            issue_references[0].evidence_id,
+            issue_references[1].evidence_id
+        );
+        inspection_finding.validate_against(&snapshot).unwrap();
+
+        let mut mismatched = inspection_finding;
+        mismatched.evidence[1].evidence_id = mismatched.evidence[0].evidence_id.clone();
+        assert!(matches!(
+            mismatched.validate_against(&snapshot),
+            Err(DetailedFindingValidationError::EvidenceValueMismatch(_))
+        ));
     }
 
     #[test]
