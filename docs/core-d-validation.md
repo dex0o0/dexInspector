@@ -17,7 +17,7 @@ Do not describe an environment as supported merely because the project compiles 
 
 ## Diagnostic evidence contract
 
-The current `Snapshot` contains evidence records with an ID, source kind, subject, observation timestamp, and description. At present, engine-generated records are primarily collector-level summaries (collector identity and item count), not exact field/value observations for every diagnostic trigger. The current `Finding` type contains only human-readable evidence strings and does not expose confidence. Core D must improve evidence granularity and introduce an additive detailed-finding API rather than silently changing the existing public struct or serialized shape. A reference to a collector summary alone is not sufficient when a rule needs to explain a specific route, address, resolver entry, or service observation.
+The current `Snapshot` contains evidence records with an ID, source kind, optional subject, observation timestamp, and description. Engine-generated records remain collector-level summaries, but now identify the collector in `subject`. The legacy `Finding` type still contains human-readable evidence strings and does not expose confidence. The first Core D slice adds `DetailedFinding`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)` without changing the legacy public model or serialized report shape. Each detailed reference carries the supporting report field path and observed value while pointing to a validated snapshot evidence ID. This is an additive bridge; future rules may require more granular, independently addressable observation records.
 
 A detailed finding must:
 
@@ -39,13 +39,24 @@ Suggested confidence semantics:
 
 When a rule's required evidence is unavailable, the preferred result is no finding or an explicit indeterminate rule outcome, not a negative inference. A missing record is not evidence that the corresponding network configuration does not exist.
 
+### First implementation slice
+
+- [x] Add `diagnose_snapshot_detailed(&Snapshot)` and additive detailed-finding types.
+- [x] Emit `DNS001` only when the resolver collector completed, or was partial solely due to `DNS_NAMESERVERS_EMPTY` being observed, and a matching resolver provenance record exists.
+- [x] Mark the empty-nameserver partial case as medium confidence; do not convert unavailable, skipped, failed, or ambiguous resolver collection into a finding.
+- [x] Include references to `report.dns.source` and `report.dns.nameservers`, each linked to the snapshot's resolver evidence ID.
+- [ ] Persist request scope (especially `interface_filter`) before enabling detailed route-absence findings. A selected/filtered snapshot cannot establish that no default route exists elsewhere.
+- [ ] Extend detailed evidence coverage to route and collection-quality rules, then expand field-level evidence generation for other collector observations.
+
+The first API intentionally emits only `DNS001`. The legacy diagnosis API continues to expose the existing rule set.
+
 ## Initial rule catalog to formalize
 
 The current implementation has a deliberately small set of rules. Core D should document and fixture-test these before expanding the catalog.
 
 | Rule code | Current observation | Required source coverage | Important limitation |
 |---|---|---|---|
-| `DNS001` | No nameserver entries were observed in the resolver source. | Resolver configuration must have been read successfully. | This does not prove DNS resolution is unavailable; a local resolver or another configuration source may be in use. |
+| `DNS001` | No nameserver entries were observed in the resolver source. | Resolver collector is complete, or partial solely due to `DNS_NAMESERVERS_EMPTY`, with a matching `ResolvConf` evidence record. | Complete source coverage is high confidence; the known empty-list partial outcome is medium confidence. This does not prove DNS resolution is unavailable; a local resolver or another configuration source may be in use. |
 | `ROUTE001-IPV4` | A global IPv4 address exists but no IPv4 default route was observed. | Address collection and IPv4 route collection must be complete. | May be intentional for LAN-only or policy-routed hosts. |
 | `ROUTE001-IPV6` | A global IPv6 address exists but no IPv6 default route was observed. | Address collection and IPv6 route collection must be complete. | May be intentional for LAN-only or policy-routed hosts. |
 | `INSPECT001` | Collection diagnostics indicate that some report data may be incomplete. | One or more collection issues/diagnostics are present. | Reports an inspection limitation, not a network fault. |
@@ -82,7 +93,8 @@ Integration tests are opt-in until CI has a suitably isolated runner and the cle
 ## Completion checklist
 
 - [ ] Publish the current rule catalog and document each rule's prerequisites, confidence, evidence, limitations, and stable code.
-- [ ] Add an additive structured finding result with validated evidence references and explicit confidence.
+- [x] Add the initial additive structured finding result for `DNS001`, with validated evidence references and explicit confidence.
+- [ ] Extend structured findings to the remaining rules only after their source coverage and request scope are represented explicitly.
 - [ ] Ensure rules distinguish empty data from unavailable or incomplete collection.
 - [ ] Expand manager, VPN-related, policy-routing, resolver, and non-systemd fixtures.
 - [ ] Add isolated namespace/VM integration coverage with reliable cleanup.
