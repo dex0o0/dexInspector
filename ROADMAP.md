@@ -68,7 +68,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 - [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
 - [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
-- [x] Keep confidence separate from severity and validate evidence IDs, collector ownership, field paths, and observed values against the supplied snapshot.
+- [x] Keep confidence separate from severity and validate the source RunId, evidence IDs, collector ownership, field paths, and observed values against the supplied snapshot.
 - [x] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, failed, cancelled, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
 - [x] Preserve request scope in snapshots; unknown and interface-filtered scopes suppress host-wide route-absence findings.
 - [x] Make snapshot comparison scope-aware: interface/address/route changes are compared only when both known request scopes match; otherwise an explicit omission reason is returned.
