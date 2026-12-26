@@ -508,7 +508,7 @@ fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool 
     }
 
     match result.state {
-        CollectorState::Complete => result.issue_codes.is_empty() && snapshot_issues.is_empty(),
+        CollectorState::Complete => result.issue_codes.is_empty() && snapshot_issue_codes.is_empty(),
         CollectorState::Partial => {
             if result.issue_codes.len() != 1 {
                 return false;
