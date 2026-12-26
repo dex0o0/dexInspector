@@ -330,9 +330,7 @@ mod tests {
     fn non_empty_nameserver_list_does_not_create_dns_finding() {
         let snapshot = snapshot(CollectorState::Complete, &[], &["192.0.2.53"], true);
 
-        assert!(diagnose_snapshot_detailed(&snapshot)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&snapshot).unwrap().is_empty());
     }
 
     #[test]
@@ -344,9 +342,7 @@ mod tests {
             severity: CollectionIssueSeverity::Warning,
             message: "resolver file was not available".into(),
         });
-        assert!(diagnose_snapshot_detailed(&falsely_complete)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&falsely_complete).unwrap().is_empty());
 
         let mut missing_issue = snapshot(
             CollectorState::Partial,
@@ -355,6 +351,8 @@ mod tests {
             true,
         );
         missing_issue.issues.clear();
+        assert!(diagnose_snapshot_detailed(&missing_issue).unwrap().is_empty());
+
         let mut unknown_issue_source = snapshot(
             CollectorState::Partial,
             &["DNS_NAMESERVERS_EMPTY"],
@@ -362,14 +360,10 @@ mod tests {
             true,
         );
         unknown_issue_source.issues[0].collector = None;
-        assert!(diagnose_snapshot_detailed(&unknown_issue_source)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&unknown_issue_source).unwrap().is_empty());
 
         let mut missing_count = snapshot(CollectorState::Complete, &[], &[], true);
         missing_count.collectors[0].items_collected = None;
-        assert!(diagnose_snapshot_detailed(&missing_count)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&missing_count).unwrap().is_empty());
     }
 }
