@@ -4,7 +4,8 @@
 //! intentionally prefer informational observations when the available evidence
 //! cannot prove that a configuration is broken.
 
-use crate::model::{Finding, FindingSeverity, Report};
+use crate::api::{CollectionIssue, CollectorId, Snapshot, SnapshotValidationError};
+use crate::model::{Diagnostic, DiagnosticSeverity, Finding, FindingSeverity, Report};
 
 /// Analyze a collected report and return deterministic, evidence-backed findings.
 ///
@@ -138,6 +139,54 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
     findings
 }
 
+/// Analyze a validated snapshot entirely offline, including its structured
+/// collection issues. Deserializing a snapshot and calling this function never
+/// triggers a refresh or any platform access.
+pub fn diagnose_snapshot(snapshot: &Snapshot) -> Result<Vec<Finding>, SnapshotValidationError> {
+    snapshot.validate()?;
+
+    let mut report = snapshot.report.clone();
+    for issue in &snapshot.issues {
+        let (component, message) = snapshot_issue_diagnostic(issue);
+        if !report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.component == component && diagnostic.message == message)
+        {
+            report.diagnostics.push(Diagnostic {
+                severity: DiagnosticSeverity::Warning,
+                component,
+                message,
+            });
+        }
+    }
+
+    Ok(diagnose(&report))
+}
+
+fn snapshot_issue_diagnostic(issue: &CollectionIssue) -> (String, String) {
+    let component = match issue.code.as_str() {
+        "DNS_CONFIG_NOT_FOUND" | "DNS_NAMESERVERS_EMPTY" => "dns",
+        "ROUTES_IPV4_QUERY_FAILED" | "ROUTES_IPV4_PARSE_FAILED" => "routes_ipv4",
+        "ROUTES_IPV6_QUERY_FAILED" | "ROUTES_IPV6_PARSE_FAILED" => "routes_ipv6",
+        "RULES_IPV4_QUERY_FAILED" | "RULES_IPV4_PARSE_FAILED" => "rules_ipv4",
+        "RULES_IPV6_QUERY_FAILED" | "RULES_IPV6_PARSE_FAILED" => "rules_ipv6",
+        _ => issue
+            .collector
+            .map(CollectorId::as_str)
+            .unwrap_or("inspection"),
+    }
+    .to_owned();
+
+    let message = if issue.code == "DNS_NAMESERVERS_EMPTY" {
+        issue.message.clone()
+    } else {
+        format!("{}: {}", issue.code, issue.message)
+    };
+
+    (component, message)
+}
+
 fn is_default_route_destination(family: &str, destination: &str) -> bool {
     match family {
         "ipv4" => matches!(destination, "default" | "0.0.0.0/0"),
@@ -224,6 +273,75 @@ mod tests {
             component: component.into(),
             message: message.into(),
         }
+    }
+
+    #[test]
+    fn diagnoses_imported_snapshot_issues_without_live_collection() {
+        use crate::api::{
+            CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult, CollectorState,
+            Evidence, EvidenceSource, RunId, Snapshot, SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
+        };
+
+        let mut report = sample_report();
+        report.dns.nameservers.clear();
+        let snapshot = Snapshot {
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("offline-diagnostic").unwrap(),
+                started_at_unix_ms: 1,
+                completed_at_unix_ms: 2,
+                duration_ms: 1,
+            },
+            report,
+            collectors: vec![CollectorResult {
+                collector: CollectorId::DnsConfiguration,
+                state: CollectorState::Unavailable,
+                started_at_unix_ms: None,
+                duration_ms: None,
+                items_collected: Some(0),
+                issue_codes: vec!["DNS_CONFIG_NOT_FOUND".into()],
+            }],
+            issues: vec![CollectionIssue {
+                code: "DNS_CONFIG_NOT_FOUND".into(),
+                collector: Some(CollectorId::DnsConfiguration),
+                severity: CollectionIssueSeverity::Warning,
+                message: "resolver file was unavailable".into(),
+            }],
+            evidence: vec![Evidence {
+                id: "imported-dns".into(),
+                source: EvidenceSource::ImportedSnapshot,
+                subject: None,
+                observed_at_unix_ms: None,
+                description: "offline fixture".into(),
+            }],
+        };
+
+        let findings = super::diagnose_snapshot(&snapshot).unwrap();
+
+        assert!(findings.iter().any(|finding| finding.code == "INSPECT001"));
+        assert!(!findings.iter().any(|finding| finding.code == "DNS001"));
+    }
+
+    #[test]
+    fn rejects_invalid_snapshot_before_offline_diagnosis() {
+        use crate::api::{RunId, Snapshot, SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION};
+
+        let invalid = sample_report();
+        let snapshot = Snapshot {
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("invalid-offline").unwrap(),
+                started_at_unix_ms: 10,
+                completed_at_unix_ms: 9,
+                duration_ms: 1,
+            },
+            report: invalid,
+            collectors: Vec::new(),
+            issues: Vec::new(),
+            evidence: Vec::new(),
+        };
+
+        assert!(super::diagnose_snapshot(&snapshot).is_err());
     }
 
     #[test]

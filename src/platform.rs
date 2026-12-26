@@ -3,11 +3,10 @@
 //! Collectors receive typed, allowlisted commands and filesystem operations;
 //! frontend input is never interpreted as an executable or shell fragment.
 
-use crate::api::CancellationToken;
+use crate::api::{CancellationToken, RouteQuery};
 use std::fmt;
 use std::fs;
 use std::io::{self, Read};
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{
@@ -91,7 +90,7 @@ pub(crate) enum PlatformCommand {
     IpAddressShow,
     IpRouteShow(AddressFamily),
     IpRuleShow(AddressFamily),
-    IpRouteGet(IpAddr),
+    IpRouteGet(RouteQuery),
     SystemdShow(ServiceUnit),
 }
 
@@ -119,16 +118,38 @@ impl PlatformCommand {
                     "show".into(),
                 ],
             ),
-            Self::IpRouteGet(destination) => (
-                "ip",
-                vec![
+            Self::IpRouteGet(query) => {
+                let mut args = vec![
                     "-j".into(),
-                    if destination.is_ipv4() { "-4" } else { "-6" }.into(),
+                    if query.destination.is_ipv4() {
+                        "-4"
+                    } else {
+                        "-6"
+                    }
+                    .into(),
                     "route".into(),
                     "get".into(),
-                    destination.to_string(),
-                ],
-            ),
+                    query.destination.to_string(),
+                ];
+
+                if let Some(source) = query.source {
+                    args.extend(["from".into(), source.to_string()]);
+                }
+                if let Some(interface) = &query.input_interface {
+                    args.extend(["iif".into(), interface.clone()]);
+                }
+                if let Some(interface) = &query.output_interface {
+                    args.extend(["oif".into(), interface.clone()]);
+                }
+                if let Some(mark) = query.fwmark {
+                    args.extend(["mark".into(), mark.to_string()]);
+                }
+                if let Some(uid) = query.uid {
+                    args.extend(["uid".into(), uid.to_string()]);
+                }
+
+                ("ip", args)
+            }
             Self::SystemdShow(unit) => (
                 "systemctl",
                 vec![
@@ -541,8 +562,8 @@ fn run_bounded_command(
 #[cfg(test)]
 mod tests {
     use super::{AddressFamily, LinuxPlatform, Platform, PlatformCommand, ServiceUnit};
+    use crate::api::RouteQuery;
     use std::fs;
-    use std::net::IpAddr;
     use std::os::unix::fs::symlink;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -574,11 +595,46 @@ mod tests {
 
     #[test]
     fn route_destination_is_typed_and_family_checked() {
-        let destination: IpAddr = "2001:db8::1".parse().unwrap();
-        let (program, args) = PlatformCommand::IpRouteGet(destination).argv();
+        let destination: std::net::IpAddr = "2001:db8::1".parse().unwrap();
+        let (program, args) = PlatformCommand::IpRouteGet(RouteQuery::new(destination)).argv();
         assert_eq!(program, "ip");
         assert_eq!(args[1], "-6");
         assert_eq!(args[4], "2001:db8::1");
+    }
+
+    #[test]
+    fn route_query_selectors_map_to_fixed_iproute2_arguments() {
+        let query = RouteQuery {
+            source: Some("192.0.2.10".parse().unwrap()),
+            uid: Some(1000),
+            fwmark: Some(66),
+            input_interface: Some("eth0".into()),
+            output_interface: Some("wg0".into()),
+            ..RouteQuery::new("8.8.8.8".parse().unwrap())
+        };
+        let (program, args) = PlatformCommand::IpRouteGet(query).argv();
+
+        assert_eq!(program, "ip");
+        assert_eq!(
+            args,
+            [
+                "-j",
+                "-4",
+                "route",
+                "get",
+                "8.8.8.8",
+                "from",
+                "192.0.2.10",
+                "iif",
+                "eth0",
+                "oif",
+                "wg0",
+                "mark",
+                "66",
+                "uid",
+                "1000"
+            ]
+        );
     }
 
     #[test]

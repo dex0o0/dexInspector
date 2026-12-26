@@ -240,18 +240,27 @@ The order is intentional: do not redesign the desktop experience while its under
 - [x] Connect legacy `inspect` and `explain_route` APIs to the same engine/platform path.
 - [x] Add fixture tests for full snapshots, selective execution, partial source failure, timeout, cancellation, and optional-source skip behavior.
 - [x] Verify core/GUI formatting, Clippy, and tests on the combined Core A+B revision (CI run `51928057835`).
-- [ ] Validate the real Linux adapter on the maintainer's Arch desktop and refine monotonic-clock/test-port injection.
+- [x] Validate the real Linux adapter on the maintainer's Arch desktop, including regular-file DNS ownership handling.
+- [ ] Refine monotonic-clock/test-port injection.
 
 **Exit gate:** every collector is fixture-testable without reading the developer's host; command and collector deadlines are enforced; one failed optional source cannot discard successful data.
 
 ### Core C — Interactive operations
 
-- Add selected-collector requests and lifecycle events.
-- Add cancellable engine execution.
-- Expand route queries to typed selectors.
-- Add pure snapshot comparison and offline snapshot analysis.
+**Status: implemented on the interactive-operations branch; CI validation pending.**
 
-**Exit gate:** a small non-GUI example can show progress, cancel a run, inspect partial results, and compare two snapshots using only the public core API.
+- [x] Selected-collector requests and canonical collector ordering.
+- [x] Typed lifecycle events and cancellable engine execution (implemented with Core B).
+- [x] Emit exact run-level progress as completed/selected collector counts; do not invent intra-collector percentages.
+- [x] Add validated route-query selectors for source address, UID, firewall mark, input interface, and output interface while preserving the destination-only compatibility wrapper.
+- [x] Add pure snapshot comparison for interfaces, addresses, routes, policy rules, DNS, resolver ownership, and service state.
+- [x] Preserve before/after run identifiers and collector evidence references in comparison results.
+- [x] Omit comparisons for collectors that are not complete in both snapshots, preventing false removals from partial data.
+- [x] Add validated offline snapshot diagnostics that include structured collection issues.
+- [x] Add a non-GUI example showing lifecycle events, cancellation, partial-result inspection, offline diagnosis, and snapshot comparison.
+- [x] Add focused unit and public-API tests for route selectors, comparison coverage, provenance, serialization, and offline analysis.
+
+**Exit gate:** a non-GUI example exercises progress/lifecycle events, cancellation, partial results, and snapshot comparison through the public core API. CI and review are the remaining acceptance checks.
 
 ### Core D — Diagnostic coverage and platform validation
 
