@@ -42,7 +42,7 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **Route explanation** | Kernel-backed IPv4/IPv6 lookups with optional source address, UID, firewall mark, input interface, and output interface selectors. |
 | **Diagnostics** | Conservative observations for empty observed nameserver lists, global addresses without an observed default route, and incomplete snapshots. Findings are not connectivity tests or automatic repair instructions. |
 
-The detailed `diagnose_snapshot_detailed(&Snapshot)` API now covers `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. It separates confidence from severity, includes field paths and observed values, and validates each reference against evidence in the same snapshot. Route-absence findings require known, unfiltered request scope and complete coverage for the relevant address family. See the [rule catalog](docs/diagnostic-rules.md) for prerequisites, exclusions, and confidence semantics.
+The detailed `diagnose_snapshot_detailed(&Snapshot)` API now covers `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. It separates confidence from severity, includes field paths and observed values, and validates each reference against evidence in the same snapshot. The empty-nameserver observation is represented by `DNS001`, not duplicated as an inspection-quality warning. Route-absence findings require known, unfiltered request scope and complete coverage for the relevant address family. See the [rule catalog](docs/diagnostic-rules.md) for prerequisites, exclusions, and confidence semantics.
 
 ### One core, three ways to use it
 
