@@ -1,6 +1,9 @@
 //! Compatibility wrappers over the interactive inspection engine.
 
-use crate::api::{CancellationToken, CollectorId, CollectorState, InspectionRequest};
+use crate::api::{
+    CancellationToken, CollectorId, CollectorState, InspectionRequest, RouteQuery,
+    RouteQueryResult,
+};
 use crate::engine::Inspector;
 use crate::model::{Report, RouteLookup, RouteLookupStatus};
 use crate::platform::{LinuxPlatform, Platform, PlatformCommand, PlatformError};
@@ -63,10 +66,18 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
 
 /// Ask the kernel for a destination-only route lookup using a bounded command.
 pub fn explain_route(destination: IpAddr) -> Result<RouteLookup, String> {
+    explain_route_query(RouteQuery::new(destination)).map(|result| result.lookup)
+}
+
+/// Ask the kernel for a route using validated, typed packet selectors.
+pub fn explain_route_query(query: RouteQuery) -> Result<RouteQueryResult, String> {
+    query.validate().map_err(|error| error.to_string())?;
+
+    let destination = query.destination;
     let platform = LinuxPlatform;
     let cancellation = CancellationToken::new();
     let output = match platform.run_command(
-        PlatformCommand::IpRouteGet(destination),
+        PlatformCommand::IpRouteGet(query.clone()),
         Duration::from_millis(crate::api::DEFAULT_COMMAND_TIMEOUT_MS),
         crate::api::DEFAULT_MAX_COMMAND_OUTPUT_BYTES,
         &cancellation,
@@ -75,14 +86,18 @@ pub fn explain_route(destination: IpAddr) -> Result<RouteLookup, String> {
         Err(error) => {
             if let PlatformError::CommandFailed { stderr, .. } = &error {
                 if let Some(message) = unreachable_route_error(stderr) {
-                    return Ok(unreachable_route_lookup(&destination.to_string(), message));
+                    return Ok(RouteQueryResult {
+                        query,
+                        lookup: unreachable_route_lookup(&destination.to_string(), message),
+                    });
                 }
             }
             return Err(error.to_string());
         }
     };
 
-    parse_route_lookup(&output, &destination.to_string())
+    let lookup = parse_route_lookup(&output, &destination.to_string())?;
+    Ok(RouteQueryResult { query, lookup })
 }
 
 fn unreachable_route_error(stderr: &str) -> Option<String> {
