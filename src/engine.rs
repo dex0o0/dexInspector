@@ -940,13 +940,16 @@ mod tests {
         })
         .unwrap();
 
-        assert_eq!(result.snapshot.collectors[0].state, CollectorState::Unavailable);
+        assert_eq!(
+            result.snapshot.collectors[0].state,
+            CollectorState::Unavailable
+        );
         assert_eq!(result.snapshot.issues.len(), 1);
         assert_eq!(result.snapshot.issues[0].code, "PLATFORM_IO");
         assert!(result.snapshot.report.dns.nameservers.is_empty());
 
-        let findings = crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot)
-            .unwrap();
+        let findings =
+            crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot).unwrap();
         assert!(findings.iter().all(|finding| finding.code != "DNS001"));
         let inspection_finding = findings
             .iter()
