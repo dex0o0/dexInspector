@@ -153,6 +153,7 @@ impl Inspector {
                 });
             }
 
+            let issue_offset = collection_issues.len();
             collection_issues.extend(execution.issues.iter().cloned());
             let result = CollectorResult {
                 collector: collector_id,
@@ -169,7 +170,11 @@ impl Inspector {
 
             for (issue_index, issue) in execution.issues.iter().enumerate() {
                 evidence.push(Evidence {
-                    id: format!("issue-{}-{issue_index}", collector_id.as_str()),
+                    id: format!(
+                        "issue-{}-{}",
+                        collector_id.as_str(),
+                        issue_offset + issue_index
+                    ),
                     source: EvidenceSource::CollectionIssue,
                     subject: Some(format!("{}:{}", collector_id.as_str(), issue.code)),
                     observed_at_unix_ms: Some(finished_at_unix_ms),
