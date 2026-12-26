@@ -4,9 +4,7 @@
 //! both snapshots. Missing, partial, skipped, or failed data is surfaced as
 //! omitted coverage rather than being mistaken for entity removals.
 
-use crate::api::{
-    CollectorId, CollectorState, RunId, Snapshot, SnapshotValidationError,
-};
+use crate::api::{CollectorId, CollectorState, RunId, Snapshot, SnapshotValidationError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -721,13 +719,10 @@ mod tests {
                         == Some(super::SnapshotComparisonOmissionReason::RequestScopeMismatch)
             }));
         }
-        assert!(!result
-            .changes
-            .iter()
-            .any(|change| matches!(
-                change.entity,
-                SnapshotEntity::Interface | SnapshotEntity::InterfaceAddress | SnapshotEntity::Route
-            )));
+        assert!(!result.changes.iter().any(|change| matches!(
+            change.entity,
+            SnapshotEntity::Interface | SnapshotEntity::InterfaceAddress | SnapshotEntity::Route
+        )));
         assert!(!result.omitted_collectors.iter().any(|omission| {
             matches!(
                 omission.collector,
