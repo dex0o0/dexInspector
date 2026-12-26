@@ -73,32 +73,31 @@ The detailed API currently supports the four rules described in [diagnostic-rule
 
 The exact implementation must use structured collector outcomes and issue codes wherever available. It must not rely solely on matching human-readable diagnostic messages when a typed status is available.
 
-## Fixture matrix
+## Fixture matrix and current coverage
 
-| Area | Required cases |
-|---|---|
-| Network managers | NetworkManager and systemd-networkd present, active, inactive, missing, and unknown states; contradictory or incomplete unit properties. |
-| VPN-related observations | Tunnel-style interfaces and routes, multiple routing tables, and available VPN service metadata. Do not claim comprehensive VPN detection unless the platform source and public model explicitly support it. |
-| Policy routing | Multiple tables; source and destination selectors; fwmark/fwmask; UID ranges; input/output interface selectors; unreachable and non-default actions; IPv4/IPv6 separation. |
-| Resolver configuration | Regular file; absolute and relative symlinks; missing or unreadable file; systemd-resolved stub; NetworkManager resolver target; resolvconf/openresolv target; multiple nameservers; empty nameserver list; unknown target. |
-| Service manager | systemd present and usable; systemd command missing or failing; non-systemd host; service data unavailable. No-systemd must not be rendered as proof that every service is inactive. |
-| Collection completeness | Complete, partial, unavailable, unsupported, skipped, timed out, cancelled, and failed collector outcomes; mixed successful and failed sources. |
-| Evidence integrity | Duplicate IDs, dangling references, evidence from the wrong snapshot, missing source details, and imported evidence. |
+| Area | Covered by the current fixtures | Still required before broader claims |
+|---|---|---|
+| Network managers and service manager | Loaded/active, loaded/inactive, missing and incomplete unit-property parsing; non-systemd collection is explicitly Unsupported. | Live behavior across different service-manager versions and distributions; additional manager combinations. |
+| VPN-related observations | Generic `wg0`/`tun0` interface addresses and routes plus alternate routing tables are parsed. | No VPN ownership or comprehensive VPN detection is implemented. Add such claims only with a dedicated supported source/model. |
+| Policy routing | Source/destination prefixes, fwmark/fwmask, UID range, input/output interface, IP protocol, and alternate-table parsing. | Unreachable/goto/suppress actions, IPv6 policy selectors, and representative live multi-table configurations. |
+| Resolver configuration | Known systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv target families; relative symlink normalization; regular-file and unknown-target behavior. | Missing/unreadable files, multiple nameservers/search domains, and manager-specific live arrangements. |
+| Collection completeness | Complete, partial, unavailable, unsupported, skipped, timed out, cancelled, and failed outcomes; family-specific partial route coverage. | More cross-collector contradictory/imported snapshot fixtures. |
+| Evidence integrity | Duplicate IDs and detailed-finding checks for dangling IDs, wrong collectors, wrong observed values, and missing issue provenance. | More imported-snapshot/version migration fixtures and fuzz/property coverage. |
 
-Each diagnostic rule needs at least a triggering fixture, a normal/intentional fixture, and fixtures for every missing or ambiguous prerequisite that could otherwise produce a false positive.
+Each detailed diagnostic rule must have a triggering fixture, a normal/intentional fixture, and fixtures for every missing or ambiguous prerequisite that could otherwise produce a false positive.
 
 ## Isolated integration strategy
 
-Use disposable Linux network namespaces or VMs for integration tests that need real kernel route behavior.
+Use disposable Linux network namespaces for tests that need real kernel route behavior. The current opt-in integration test does the following:
 
-1. Check for required tools and privileges before starting; skip with a precise reason when unavailable.
-2. Create a uniquely named disposable namespace and any veth links entirely inside the test setup.
-3. Exercise read-only collection and route-query behavior against that isolated topology.
-4. Keep all route/address/resolver mutations inside the disposable namespace or VM.
-5. Clean up namespace and temporary resources on success, failure, and interruption.
-6. Never change the host's active routes, DNS configuration, firewall, NetworkManager profile, or service state as a test shortcut.
+1. Checks for iproute2 and non-interactive sudo; it skips with a precise reason if tools or namespace privileges are unavailable.
+2. Creates a uniquely named disposable network namespace and raises loopback.
+3. Creates a dummy interface, assigns a documentation-only test address, and adds a test-only default route entirely inside that namespace.
+4. Runs the inspector and a kernel route lookup from a child process inside the namespace.
+5. Removes the namespace with a cleanup guard on success or test failure.
+6. Never changes host addresses, routes, resolver configuration, firewall, NetworkManager profile, or service state.
 
-The repository includes an opt-in `tests/netns.rs` integration test. Run it locally with `DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture` after authorizing non-interactive sudo (for example, `sudo -v`). The GitHub Actions workflow exposes a separate manual `workflow_dispatch` input named `run_netns_integration`. The test creates only a disposable network namespace and a dummy interface inside that namespace; cleanup is attempted by a drop guard. It skips with an explicit reason if iproute2, non-interactive sudo, or namespace creation is unavailable. Ordinary unit tests remain rootless, offline, deterministic, and independent of the live network.
+Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture`. The GitHub Actions workflow exposes this check as a manual `workflow_dispatch` input named `run_netns_integration`. Ordinary unit tests remain rootless, offline, deterministic, and independent of the live network. A successful privileged namespace run has not yet been recorded in the validation matrix.
 
 ## Completion checklist
 
@@ -111,8 +110,6 @@ The repository includes an opt-in `tests/netns.rs` integration test. Run it loca
 - [x] Add an opt-in disposable namespace integration test with cleanup and an explicit skip path.
 - [ ] Expand missing/unreadable resolver file and multi-nameserver fixtures.
 - [ ] Record an actual successful namespace integration run.
-- [ ] Expand manager, VPN-related, policy-routing, resolver, and non-systemd fixtures.
-- [ ] Add isolated namespace/VM integration coverage with reliable cleanup.
 - [ ] Live-test at least one additional systemd distribution.
 - [ ] Live-test at least one non-systemd distribution.
 - [ ] Record exact versions, service manager, test date, and results for each environment.
