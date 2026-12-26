@@ -121,9 +121,9 @@ impl InspectionRequest {
             let bytes = name.as_bytes();
             let invalid = bytes.is_empty()
                 || bytes.len() > 15
-                || bytes.iter().any(|byte| {
-                    *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace()
-                });
+                || bytes
+                    .iter()
+                    .any(|byte| *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace());
             if invalid {
                 return Err(RequestValidationError::InvalidInterfaceFilter);
             }
@@ -337,7 +337,9 @@ impl Snapshot {
         let mut collectors = BTreeSet::new();
         for result in &self.collectors {
             if !collectors.insert(result.collector) {
-                return Err(SnapshotValidationError::DuplicateCollector(result.collector));
+                return Err(SnapshotValidationError::DuplicateCollector(
+                    result.collector,
+                ));
             }
         }
 
@@ -431,9 +433,17 @@ impl CancellationToken {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InspectionError {
     InvalidRequest(RequestValidationError),
-    PlatformUnavailable { platform: String, reason: String },
-    RequiredCollectorFailed { collector: CollectorId, message: String },
-    Internal { message: String },
+    PlatformUnavailable {
+        platform: String,
+        reason: String,
+    },
+    RequiredCollectorFailed {
+        collector: CollectorId,
+        message: String,
+    },
+    Internal {
+        message: String,
+    },
 }
 
 impl fmt::Display for InspectionError {
@@ -444,7 +454,10 @@ impl fmt::Display for InspectionError {
                 write!(formatter, "platform '{platform}' is unavailable: {reason}")
             }
             Self::RequiredCollectorFailed { collector, message } => {
-                write!(formatter, "required collector '{collector}' failed: {message}")
+                write!(
+                    formatter,
+                    "required collector '{collector}' failed: {message}"
+                )
             }
             Self::Internal { message } => write!(formatter, "inspection failed: {message}"),
         }
@@ -480,11 +493,17 @@ impl fmt::Display for SnapshotValidationError {
                 formatter.write_str("snapshot duration does not match its timestamps")
             }
             Self::DuplicateCollector(collector) => {
-                write!(formatter, "snapshot contains duplicate collector '{collector}'")
+                write!(
+                    formatter,
+                    "snapshot contains duplicate collector '{collector}'"
+                )
             }
             Self::EmptyEvidenceId => formatter.write_str("evidence identifier cannot be empty"),
             Self::DuplicateEvidenceId(id) => {
-                write!(formatter, "snapshot contains duplicate evidence identifier '{id}'")
+                write!(
+                    formatter,
+                    "snapshot contains duplicate evidence identifier '{id}'"
+                )
             }
         }
     }
@@ -539,7 +558,7 @@ mod tests {
         let request = InspectionRequest::default();
 
         assert_eq!(request.validate(), Ok(()));
-        assert_eq!(request.selected_collectors(), CollectorId::ALL);
+        assert_eq!(request.selected_collectors(), CollectorId::ALL.to_vec());
     }
 
     #[test]
