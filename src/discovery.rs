@@ -696,9 +696,8 @@ fn warning(component: impl Into<String>, message: impl Into<String>) -> Diagnost
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_ip_addresses, parse_policy_rules, parse_route_lookup, parse_routes, sort_routes,
-        infer_dns_owner, parse_ip_addresses, parse_policy_rules, parse_route_lookup,
-        parse_routes, parse_systemd_service_status, resolver_owner_for_target, sort_routes,
+        infer_dns_owner, parse_ip_addresses, parse_policy_rules, parse_route_lookup, parse_routes,
+        parse_systemd_service_status, resolver_owner_for_target, sort_routes,
         unreachable_route_error, unreachable_route_lookup, RouteLookupStatus,
     };
     use crate::model::Route;
