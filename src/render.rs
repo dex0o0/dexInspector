@@ -86,7 +86,6 @@ pub fn print_report(report: &Report) {
         for diagnostic in &report.diagnostics {
             let severity = match &diagnostic.severity {
                 DiagnosticSeverity::Warning => "warning",
-                DiagnosticSeverity::Error => "error",
             };
             println!(
                 "  [{severity}] {}: {}",
