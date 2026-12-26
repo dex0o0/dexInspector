@@ -4,9 +4,7 @@
 //! both snapshots. Missing, partial, skipped, or failed data is surfaced as
 //! omitted coverage rather than being mistaken for entity removals.
 
-use crate::api::{
-    CollectorId, CollectorState, RunId, Snapshot, SnapshotValidationError,
-};
+use crate::api::{CollectorId, CollectorState, RunId, Snapshot, SnapshotValidationError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -231,16 +229,28 @@ pub fn compare_snapshots(
                 );
                 compare_maps(
                     SnapshotEntity::RoutingHelper,
-                    service_entries(&before.report.network_services.routing_helpers, "routing-helper")?,
-                    service_entries(&after.report.network_services.routing_helpers, "routing-helper")?,
+                    service_entries(
+                        &before.report.network_services.routing_helpers,
+                        "routing-helper",
+                    )?,
+                    service_entries(
+                        &after.report.network_services.routing_helpers,
+                        "routing-helper",
+                    )?,
                     &before_evidence,
                     &after_evidence,
                     &mut changes,
                 );
                 compare_maps(
                     SnapshotEntity::ResolverService,
-                    service_entries(&before.report.network_services.resolver_services, "resolver")?,
-                    service_entries(&after.report.network_services.resolver_services, "resolver")?,
+                    service_entries(
+                        &before.report.network_services.resolver_services,
+                        "resolver",
+                    )?,
+                    service_entries(
+                        &after.report.network_services.resolver_services,
+                        "resolver",
+                    )?,
                     &before_evidence,
                     &after_evidence,
                     &mut changes,
@@ -343,9 +353,7 @@ fn address_entries(
     }))
 }
 
-fn route_entries(
-    snapshot: &Snapshot,
-) -> Result<BTreeMap<String, Value>, SnapshotComparisonError> {
+fn route_entries(snapshot: &Snapshot) -> Result<BTreeMap<String, Value>, SnapshotComparisonError> {
     serialize_entries(snapshot.report.routes.iter().map(|route| {
         let key = format!(
             "{}|{}|{}|{}",
@@ -370,9 +378,7 @@ fn policy_rule_entries(
     }))
 }
 
-fn string_entries(
-    values: &[String],
-) -> Result<BTreeMap<String, Value>, SnapshotComparisonError> {
+fn string_entries(values: &[String]) -> Result<BTreeMap<String, Value>, SnapshotComparisonError> {
     serialize_entries(values.iter().map(|value| (value.clone(), value)))
 }
 
@@ -387,9 +393,11 @@ fn service_entries(
     services: &[crate::model::SystemdUnitStatus],
     group: &str,
 ) -> Result<BTreeMap<String, Value>, SnapshotComparisonError> {
-    serialize_entries(services.iter().map(|service| {
-        (format!("{group}|{}", service.unit), service)
-    }))
+    serialize_entries(
+        services
+            .iter()
+            .map(|service| (format!("{group}|{}", service.unit), service)),
+    )
 }
 
 fn compare_maps(
@@ -496,9 +504,9 @@ mod tests {
                     id: format!("collector-{}", collector.as_str()),
                     source: match collector {
                         CollectorId::Interfaces => EvidenceSource::Sysfs,
-                        CollectorId::Addresses
-                        | CollectorId::Routes
-                        | CollectorId::PolicyRules => EvidenceSource::IpRoute2,
+                        CollectorId::Addresses | CollectorId::Routes | CollectorId::PolicyRules => {
+                            EvidenceSource::IpRoute2
+                        }
                         CollectorId::DnsConfiguration | CollectorId::DnsOwnership => {
                             EvidenceSource::ResolvConf
                         }
@@ -561,12 +569,15 @@ mod tests {
         after_report.interfaces.push(interface(1400));
         after_report.routes.push(default_route("192.0.2.2"));
         after_report.dns.nameservers.push("192.0.2.54".into());
-        after_report.network_services.network_managers.push(SystemdUnitStatus {
-            unit: "NetworkManager.service".into(),
-            load_state: Some("loaded".into()),
-            active_state: Some("active".into()),
-            sub_state: Some("running".into()),
-        });
+        after_report
+            .network_services
+            .network_managers
+            .push(SystemdUnitStatus {
+                unit: "NetworkManager.service".into(),
+                load_state: Some("loaded".into()),
+                active_state: Some("active".into()),
+                sub_state: Some("running".into()),
+            });
 
         let before = complete_snapshot("before", before_report);
         let after = complete_snapshot("after", after_report);
@@ -580,8 +591,7 @@ mod tests {
                 && change.after_evidence == ["collector-interfaces"]
         }));
         assert!(result.changes.iter().any(|change| {
-            change.entity == SnapshotEntity::Route
-                && change.kind == SnapshotChangeKind::Modified
+            change.entity == SnapshotEntity::Route && change.kind == SnapshotChangeKind::Modified
         }));
         assert!(result.changes.iter().any(|change| {
             change.entity == SnapshotEntity::DnsNameserver
