@@ -11,7 +11,7 @@ This document records what is validated today and defines the evidence and envir
 | Fake-platform and parser fixtures | Unit tests | Expanded in this PR | Includes detailed DNS/route/issue provenance rules, family-specific route coverage and issue ownership, unreadable/missing/empty resolver sources, multiple nameservers with search-domain/options parsing, systemd active/inactive/missing states, non-systemd degradation, policy-rule actions and IPv4/IPv6 selectors, and tunnel-style interface/route shapes. These remain model/parser fixtures, not live validation of the corresponding services. |
 | Additional systemd distribution | Live VM/host | Not yet recorded | Required before claiming broader live support. Debian stable or Fedora are candidate targets, not yet validated. |
 | Non-systemd distribution | Live VM/host | Not yet recorded | Required to verify service discovery degrades explicitly and collectors remain useful without systemd. Alpine with OpenRC is a candidate, not yet validated. |
-| Disposable network namespace / VM integration | Isolated integration | Opt-in test implemented; live run not yet recorded | `tests/netns.rs` creates a disposable namespace and a dummy interface/address/default route inside it, runs the inspector in that namespace, and removes the namespace with a cleanup guard. It is not run in the default rootless test suite. |
+| Disposable network namespace / VM integration | Isolated integration | Opt-in test implemented; live run not yet recorded | `tests/netns.rs` creates a disposable namespace and a dummy interface/address/default route, verifies kernel route lookup, removes the test-only route inside the namespace, and validates `ROUTE001-IPV4` evidence. A cleanup guard removes the namespace. It is not run in the default rootless test suite. |
 
 Do not describe an environment as supported merely because the project compiles there or because fixture tests model its behavior. Record the exact distribution, release, kernel, service manager, relevant network stack, test date, and result when live validation is performed.
 
@@ -95,8 +95,9 @@ Use disposable Linux network namespaces for tests that need real kernel route be
 2. Creates a uniquely named disposable network namespace and raises loopback.
 3. Creates a dummy interface, assigns a documentation-only test address, and adds a test-only default route entirely inside that namespace.
 4. Runs the inspector and a kernel route lookup from a child process inside the namespace.
-5. Removes the namespace with a cleanup guard on success or test failure.
-6. Never changes host addresses, routes, resolver configuration, firewall, NetworkManager profile, or service state.
+5. Deletes that test-only route inside the namespace, runs the inspector again, and validates the detailed `ROUTE001-IPV4` evidence.
+6. Removes the namespace with a cleanup guard on success or test failure.
+7. Never changes host addresses, routes, resolver configuration, firewall, NetworkManager profile, or service state.
 
 Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture`. The GitHub Actions workflow exposes this check as a manual `workflow_dispatch` input named `run_netns_integration`. Ordinary unit tests remain rootless, offline, deterministic, and independent of the live network. A successful privileged namespace run has not yet been recorded in the validation matrix.
 
