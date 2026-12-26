@@ -538,10 +538,7 @@ fn evidence_ref(
     }
 }
 
-fn evidence_source_matches_path(
-    evidence: &Evidence,
-    reference: &FindingEvidenceRef,
-) -> bool {
+fn evidence_source_matches_path(evidence: &Evidence, reference: &FindingEvidenceRef) -> bool {
     match reference.field_path.as_str() {
         "report.dns.source" | "report.dns.nameservers" => {
             reference.collector == CollectorId::DnsConfiguration
@@ -555,9 +552,7 @@ fn evidence_source_matches_path(
             reference.collector == CollectorId::Routes
                 && evidence.source == EvidenceSource::IpRoute2
         }
-        path if path.starts_with("issues[") => {
-            evidence.source == EvidenceSource::CollectionIssue
-        }
+        path if path.starts_with("issues[") => evidence.source == EvidenceSource::CollectionIssue,
         _ => false,
     }
 }
