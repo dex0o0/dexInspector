@@ -2,7 +2,7 @@ name: Rust CI
 
 on:
   push:
-    branches: ["master", "main", "feat/**", "fix/**", "ci/**", "refactor/**", "docs/**"]
+    branches: ["master", "main", "feat/**", "fix/**", "ci/**", "refactor/**", "docs/**", "test/**"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -50,6 +50,47 @@ jobs:
 
       - name: Run GUI tests
         run: cargo test --manifest-path gui/Cargo.toml --all-targets
+
+  platform-smoke-ubuntu:
+    name: Live platform smoke (Ubuntu systemd VM)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install iproute2
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes iproute2
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate live systemd platform and record resolver arrangement
+        env:
+          DEX_INSPECTOR_LIVE_VALIDATION: "1"
+          DEX_INSPECTOR_EXPECT_SERVICE_MANAGER: "systemd"
+        run: cargo test --test platform_live -- --nocapture
+
+  platform-smoke-alpine:
+    name: Non-systemd platform smoke (Alpine container)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Run live inspection inside Alpine
+        env:
+          DEX_INSPECTOR_LIVE_VALIDATION: "1"
+          DEX_INSPECTOR_EXPECT_SERVICE_MANAGER: "not_detected"
+        run: |
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/workspace" \
+            --workdir /workspace \
+            --env DEX_INSPECTOR_LIVE_VALIDATION \
+            --env DEX_INSPECTOR_EXPECT_SERVICE_MANAGER \
+            alpine:3.22 \
+            sh -c 'apk add --no-cache ca-certificates cargo rust iproute2 build-base && cargo test --test platform_live -- --nocapture'
 
   namespace-integration:
     name: Disposable network namespace integration
