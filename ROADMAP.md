@@ -206,7 +206,8 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Surface partial-collection warnings as an explicit finding.
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
-- [ ] Expand NetworkManager, systemd-networkd, VPN-related, policy-routing, resolver, and non-systemd fixtures under the Core D validation plan.
+- [x] Add parser/model fixtures for NetworkManager/systemd unit state, resolver-manager target families, policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
+- [ ] Expand resolver-file edge cases and validate manager-specific behavior on additional live distributions.
 - [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
 - [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
 
