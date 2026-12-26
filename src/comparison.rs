@@ -247,10 +247,7 @@ pub fn compare_snapshots(
                         &before.report.network_services.resolver_services,
                         "resolver",
                     )?,
-                    service_entries(
-                        &after.report.network_services.resolver_services,
-                        "resolver",
-                    )?,
+                    service_entries(&after.report.network_services.resolver_services, "resolver")?,
                     &before_evidence,
                     &after_evidence,
                     &mut changes,
