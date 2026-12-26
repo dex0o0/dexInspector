@@ -21,8 +21,9 @@ const NETWORK_MANAGER_UNITS: &[&str] = &[
     "dhcpcd.service",
     "netctl.service",
     "wicked.service",
-    "intermux-watch.service",
 ];
+
+const ROUTING_HELPER_UNITS: &[&str] = &["intermux-watch.service"];
 
 const RESOLVER_SERVICE_UNITS: &[&str] = &[
     "systemd-resolved.service",
@@ -508,24 +509,32 @@ fn discover_dns(diagnostics: &mut Vec<Diagnostic>) -> Option<DnsConfig> {
 }
 
 fn discover_network_services(diagnostics: &mut Vec<Diagnostic>) -> NetworkServices {
-    if !Path::new(SYSTEMD_RUNTIME_DIR).exists() {
+    if !is_systemd_available(Path::new(SYSTEMD_RUNTIME_DIR)) {
         return NetworkServices {
             service_manager: "not_detected".into(),
             network_managers: Vec::new(),
+            routing_helpers: Vec::new(),
             resolver_services: Vec::new(),
         };
     }
 
     let network_managers =
         discover_service_group(NETWORK_MANAGER_UNITS, diagnostics, "network_managers");
+    let routing_helpers =
+        discover_service_group(ROUTING_HELPER_UNITS, diagnostics, "routing_helpers");
     let resolver_services =
         discover_service_group(RESOLVER_SERVICE_UNITS, diagnostics, "resolver_services");
 
     NetworkServices {
         service_manager: "systemd".into(),
         network_managers,
+        routing_helpers,
         resolver_services,
     }
+}
+
+fn is_systemd_available(runtime_dir: &Path) -> bool {
+    runtime_dir.exists()
 }
 
 fn discover_service_group(
@@ -691,9 +700,10 @@ fn warning(component: impl Into<String>, message: impl Into<String>) -> Diagnost
 #[cfg(test)]
 mod tests {
     use super::{
-        infer_dns_owner, parse_ip_addresses, parse_policy_rules, parse_route_lookup, parse_routes,
-        parse_systemd_service_status, resolver_owner_for_target, sort_routes,
-        unreachable_route_error, unreachable_route_lookup, RouteLookupStatus,
+        infer_dns_owner, is_systemd_available, parse_ip_addresses, parse_policy_rules,
+        parse_route_lookup, parse_routes, parse_systemd_service_status, resolver_owner_for_target,
+        sort_routes, unreachable_route_error, unreachable_route_lookup, ROUTING_HELPER_UNITS,
+        NETWORK_MANAGER_UNITS, RouteLookupStatus,
     };
     use crate::model::Route;
     use std::path::Path;
@@ -809,6 +819,18 @@ mod tests {
         assert_eq!(json["queried_destination"], "2001:4860:4860::8888");
         assert!(json["device"].is_null());
         assert!(json["gateway"].is_null());
+    }
+
+    #[test]
+    fn systemd_runtime_directory_controls_service_discovery() {
+        assert!(is_systemd_available(Path::new("/")));
+        assert!(!is_systemd_available(Path::new("/this/path/does/not/exist")));
+    }
+
+    #[test]
+    fn intermux_watcher_is_a_routing_helper_not_a_network_manager() {
+        assert!(ROUTING_HELPER_UNITS.contains(&"intermux-watch.service"));
+        assert!(!NETWORK_MANAGER_UNITS.contains(&"intermux-watch.service"));
     }
 
     #[test]
