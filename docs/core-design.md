@@ -2,6 +2,8 @@
 
 **Status: target architecture proposal.** This document defines the core that should be completed before a substantial UI/UX redesign. It describes intended boundaries and contracts; it does not claim that every component below is implemented today.
 
+**Implementation checkpoint (Core A):** the initial public contract layer now exists in `src/api.rs`. It includes validated inspection requests, collector selection and state, typed collection issues, evidence provenance, snapshot metadata and validation, progress event shapes, cancellation tokens, outcomes, and typed errors. Existing `inspect`, `explain_route`, and `diagnose` entry points remain intact. These contracts are not yet wired to an orchestration engine or the current discovery implementation; that is the next stage.
+
 ## 1. Product direction
 
 DexInspector is to become an interactive Linux network inspection and diagnostics application, not a collection of shell commands wrapped in a window.
@@ -213,12 +215,16 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core A — Contracts and fault model
 
-- Define typed request/result/error/status/event/cancellation models.
-- Define snapshot metadata and evidence/provenance rules.
-- Preserve current public functions as compatibility wrappers.
-- Document JSON schema evolution.
+**Implementation: initial contract types are on the feature branch; CI verification is pending.**
 
-**Exit gate:** API and schema tests pass; missing, empty, unsupported, and failed sources are distinguishable.
+- [x] Define typed request/result/error/status/event/cancellation models.
+- [x] Define snapshot metadata and evidence/provenance rules.
+- [x] Preserve current public functions as compatibility wrappers.
+- [x] Add Serde deserialization for report models and a versioned snapshot envelope.
+- [x] Add API, cancellation, validation, and JSON round-trip tests.
+- [ ] Verify formatting, Clippy, core tests, GUI tests, and schema behavior in CI.
+
+**Exit gate:** API and schema tests pass; missing, empty, unsupported, and failed sources are distinguishable. The actual collector-to-status mapping is completed in Core B.
 
 ### Core B — Collector and adapter isolation
 
