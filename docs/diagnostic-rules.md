@@ -47,7 +47,11 @@ New snapshots record an optional `SnapshotScope`:
 
 The scope is serialized with a default for backward compatibility. Older JSON
 snapshots that omit the field remain readable, but are not silently treated as
-unfiltered.
+unfiltered. Snapshot comparison also requires the same known scope for
+interfaces, addresses, and routes. A filtered/full or different-filter
+comparison is emitted as omitted coverage with an explicit reason. DNS,
+policy-rule, resolver-ownership, and service comparisons are not tied to the
+interface filter.
 
 ## Evidence integrity
 
