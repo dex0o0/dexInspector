@@ -1060,15 +1060,16 @@ mod tests {
             ),
             ("/var/run/connman/resolv.conf", Some("ConnMan")),
             ("/run/resolvconf/resolv.conf", Some("resolvconf/openresolv")),
-            (
-                "/run/openresolv/resolv.conf",
-                Some("resolvconf/openresolv"),
-            ),
+            ("/run/openresolv/resolv.conf", Some("resolvconf/openresolv")),
             ("/run/unrecognized/resolv.conf", None),
         ];
 
         for (target, expected) in cases {
-            assert_eq!(resolver_owner_for_target(Path::new(target)), expected, "{target}");
+            assert_eq!(
+                resolver_owner_for_target(Path::new(target)),
+                expected,
+                "{target}"
+            );
         }
     }
 
