@@ -400,6 +400,7 @@ mod tests {
         commands: Mutex<BTreeMap<String, Result<String, PlatformError>>>,
         dirs: BTreeMap<String, Vec<String>>,
         existing_paths: Vec<String>,
+        delay_ms: u64,
     }
 
     impl FakePlatform {
@@ -469,6 +470,7 @@ mod tests {
                     vec!["eth0".into()],
                 )]),
                 existing_paths: vec!["/run/systemd/system".into()],
+                delay_ms: 0,
             }
         }
     }
@@ -509,6 +511,9 @@ mod tests {
                 return Err(PlatformError::Cancelled {
                     program: "fake".into(),
                 });
+            }
+            if self.delay_ms > 0 {
+                std::thread::sleep(Duration::from_millis(self.delay_ms));
             }
             let key = Self::command_key(&command);
             let commands = self.commands.lock().expect("fake command mutex poisoned");
@@ -625,6 +630,88 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn collector_deadline_returns_partial_snapshot() {
+        let mut fake = FakePlatform::fixture();
+        fake.delay_ms = 250;
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only([CollectorId::Addresses].into_iter().collect()),
+                collector_timeout_ms: 100,
+                command_timeout_ms: 100,
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.outcome, InspectionOutcome::Partial);
+        let addresses = result
+            .snapshot
+            .collectors
+            .iter()
+            .find(|item| item.collector == CollectorId::Addresses)
+            .unwrap();
+        assert_eq!(addresses.state, CollectorState::TimedOut);
+        assert_eq!(result.snapshot.issues[0].code, "COLLECTOR_TIMEOUT");
+    }
+
+    #[test]
+    fn cancellation_returns_without_waiting_for_a_slow_collector() {
+        let mut fake = FakePlatform::fixture();
+        fake.delay_ms = 300;
+        let inspector = Arc::new(Inspector {
+            platform: Arc::new(fake),
+        });
+        let cancellation = CancellationToken::new();
+        let worker_cancellation = cancellation.clone();
+        let worker_inspector = Arc::clone(&inspector);
+        let worker = std::thread::spawn(move || {
+            worker_inspector.run(
+                InspectionRequest {
+                    collectors: CollectorSelection::Only(
+                        [CollectorId::Addresses].into_iter().collect(),
+                    ),
+                    ..InspectionRequest::default()
+                },
+                &worker_cancellation,
+            )
+        });
+
+        std::thread::sleep(Duration::from_millis(30));
+        cancellation.cancel();
+        let result = worker.join().unwrap().unwrap();
+
+        assert_eq!(result.outcome, InspectionOutcome::Cancelled);
+        assert_eq!(
+            result.snapshot.collectors[0].state,
+            CollectorState::Cancelled
+        );
+    }
+
+    #[test]
+    fn disabled_optional_service_source_is_skipped_without_partial_outcome() {
+        let inspector = Inspector {
+            platform: Arc::new(FakePlatform::fixture()),
+        };
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::NetworkServices].into_iter().collect(),
+                ),
+                include_optional_sources: false,
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.outcome, InspectionOutcome::Complete);
+        assert_eq!(
+            result.snapshot.collectors[0].state,
+            CollectorState::Skipped
+        );
     }
 
     #[test]
