@@ -48,9 +48,10 @@ The GTK4 application already exists as a functional prototype. It will not recei
 
 ## Core C — Interactive operations
 
-**Status: implemented on the interactive-operations branch; CI validation pending.**
+**Status: merged into `master` via PR #17; CI passed (run `51947317762`).**
 
 - [x] Selected-collector requests, deterministic ordering, lifecycle events, and cancellation (delivered with Core B).
+- [x] Emit completed/selected collector progress before the corresponding collector-finished event.
 - [x] Typed route query selectors: source address, UID, firewall mark, input interface, and output interface.
 - [x] Preserve the destination-only route lookup API as a compatibility wrapper.
 - [x] Pure offline comparison for interfaces, addresses, routes, policy rules, DNS settings, resolver ownership, and service state.
@@ -58,7 +59,7 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Avoid false removal reports when either snapshot has incomplete or uncollected source data.
 - [x] Validate and diagnose imported snapshots without live collection.
 - [x] Add a non-GUI interactive-core example and focused unit/public API tests.
-- [ ] Confirm Core/GUI formatting, Clippy, and tests in CI for the final branch revision.
+- [x] Confirm Core/GUI formatting, Clippy, and tests in CI for the merged revision (run `51947317762`).
 
 ## Baseline — CLI network inspection
 
