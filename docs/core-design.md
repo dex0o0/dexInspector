@@ -270,7 +270,7 @@ The order is intentional: do not redesign the desktop experience while its under
 
 #### D1. Evidence-linked findings and confidence
 
-The current `Snapshot` already stores `Evidence` records with stable-in-snapshot IDs, source kinds, subjects, timestamps, and descriptions. The current public `Finding`, however, stores evidence as human-readable strings and has no explicit confidence field. Core D must close this gap.
+The current `Snapshot` stores `Evidence` records with stable-in-snapshot IDs, source kinds, subjects, timestamps, and descriptions. Today the engine emits these mainly as collector-level summaries (for example, a collector ID and item count); they do not yet identify each exact field/value that triggered a rule. The current public `Finding` stores evidence as human-readable strings and has no explicit confidence field. Core D must add rule-relevant evidence granularity and connect detailed findings to those concrete observations.
 
 - Introduce an additive structured finding representation (exact public type and function names are to be settled during implementation) with a stable rule code, severity, confidence, concise summary, recommendation, and references to evidence IDs in the supplied snapshot.
 - Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
