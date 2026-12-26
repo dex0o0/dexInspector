@@ -21,8 +21,7 @@ pub mod model;
 pub use comparison::{
     compare_snapshots, SnapshotChange, SnapshotChangeKind, SnapshotComparison,
     SnapshotComparisonError, SnapshotComparisonOmission, SnapshotComparisonOmissionReason,
-    SnapshotEntity,
-    SNAPSHOT_COMPARISON_SCHEMA_VERSION,
+    SnapshotEntity, SNAPSHOT_COMPARISON_SCHEMA_VERSION,
 };
 pub use detailed_diagnostics::{
     diagnose_snapshot_detailed, DetailedFinding, DetailedFindingValidationError, FindingCategory,
