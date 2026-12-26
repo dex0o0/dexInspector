@@ -23,20 +23,30 @@ fn run() -> Result<i32, String> {
         return Ok(0);
     }
 
-    let options = cli::parse(&args)?;
-    if options.help {
-        print!("{}", cli::help_text());
-        return Ok(0);
-    }
-
-    let report = discovery::inspect(options.interface.as_deref())?;
-
-    if options.json {
-        let output = serde_json::to_string_pretty(&report)
-            .map_err(|error| format!("could not serialize report: {error}"))?;
-        println!("{output}");
-    } else {
-        render::print_report(&report);
+    match cli::parse(&args)? {
+        cli::CliCommand::Help => {
+            print!("{}", cli::help_text());
+        }
+        cli::CliCommand::Inspect { json, interface } => {
+            let report = discovery::inspect(interface.as_deref())?;
+            if json {
+                let output = serde_json::to_string_pretty(&report)
+                    .map_err(|error| format!("could not serialize report: {error}"))?;
+                println!("{output}");
+            } else {
+                render::print_report(&report);
+            }
+        }
+        cli::CliCommand::RouteExplain { destination, json } => {
+            let result = discovery::explain_route(destination)?;
+            if json {
+                let output = serde_json::to_string_pretty(&result)
+                    .map_err(|error| format!("could not serialize route result: {error}"))?;
+                println!("{output}");
+            } else {
+                render::print_route_explanation(&result);
+            }
+        }
     }
 
     Ok(0)

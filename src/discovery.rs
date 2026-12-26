@@ -1,9 +1,11 @@
 use crate::model::{
-    Diagnostic, DiagnosticSeverity, DnsConfig, InterfaceAddress, NetworkInterface, Report, Route,
+    Diagnostic, DiagnosticSeverity, DnsConfig, InterfaceAddress, NetworkInterface, PolicyRule,
+    Report, Route, RouteLookup,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -40,6 +42,17 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
         }
     }
 
+    let mut policy_rules = Vec::new();
+    for (family_arg, family_name) in [("-4", "ipv4"), ("-6", "ipv6")] {
+        match run_command("ip", &["-j", family_arg, "rule", "show"]) {
+            Ok(output) => match parse_policy_rules(&output, family_name) {
+                Ok(mut found) => policy_rules.append(&mut found),
+                Err(error) => diagnostics.push(warning(format!("rules_{family_name}"), error)),
+            },
+            Err(error) => diagnostics.push(warning(format!("rules_{family_name}"), error)),
+        }
+    }
+
     let dns = match discover_dns(&mut diagnostics) {
         Some(config) => config,
         None => DnsConfig {
@@ -60,11 +73,11 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
         routes.retain(|route| route.device.as_deref() == Some(name));
     }
 
-    routes.sort_by(|left, right| {
-        left.destination
-            .cmp(&right.destination)
-            .then_with(|| left.device.cmp(&right.device))
-            .then_with(|| left.family.cmp(&right.family))
+    sort_routes(&mut routes);
+    policy_rules.sort_by(|left, right| {
+        left.family
+            .cmp(&right.family)
+            .then_with(|| left.priority.cmp(&right.priority))
     });
 
     let generated_at_unix = SystemTime::now()
@@ -77,9 +90,20 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
         generated_at_unix,
         interfaces,
         routes,
+        policy_rules,
         dns,
         diagnostics,
     })
+}
+
+pub fn explain_route(destination: IpAddr) -> Result<RouteLookup, String> {
+    let destination_text = destination.to_string();
+    let family_arg = if destination.is_ipv4() { "-4" } else { "-6" };
+    let output = run_command(
+        "ip",
+        &["-j", family_arg, "route", "get", &destination_text],
+    )?;
+    parse_route_lookup(&output, &destination_text)
 }
 
 fn discover_interfaces(diagnostics: &mut Vec<Diagnostic>) -> Result<Vec<NetworkInterface>, String> {
@@ -249,12 +273,104 @@ fn parse_routes(input: &str, family: &str) -> Result<Vec<Route>, String> {
     Ok(routes)
 }
 
+fn parse_policy_rules(input: &str, family: &str) -> Result<Vec<PolicyRule>, String> {
+    let document: Value = serde_json::from_str(input)
+        .map_err(|error| format!("invalid 'ip rule' JSON: {error}"))?;
+    let entries = document
+        .as_array()
+        .ok_or_else(|| "'ip rule' JSON did not contain an array".to_owned())?;
+
+    let mut rules = Vec::new();
+    for entry in entries {
+        rules.push(PolicyRule {
+            family: family.to_owned(),
+            priority: entry
+                .get("priority")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok()),
+            source: entry.get("src").and_then(value_as_string),
+            destination: entry.get("dst").and_then(value_as_string),
+            fwmark: entry.get("fwmark").and_then(value_as_string),
+            fwmask: entry.get("fwmask").and_then(value_as_string),
+            input_interface: entry.get("iif").and_then(Value::as_str).map(str::to_owned),
+            output_interface: entry.get("oif").and_then(Value::as_str).map(str::to_owned),
+            uid_start: entry
+                .get("uid_start")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok()),
+            uid_end: entry
+                .get("uid_end")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok()),
+            ip_protocol: entry.get("ipproto").and_then(value_as_string),
+            table: entry.get("table").and_then(value_as_string),
+            action: entry.get("action").and_then(Value::as_str).map(str::to_owned),
+            goto: entry
+                .get("goto")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok()),
+            suppress_prefixlen: entry
+                .get("suppress_prefixlen")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok()),
+            protocol: entry.get("protocol").and_then(value_as_string),
+        });
+    }
+
+    Ok(rules)
+}
+
+fn parse_route_lookup(input: &str, destination: &str) -> Result<RouteLookup, String> {
+    let document: Value = serde_json::from_str(input)
+        .map_err(|error| format!("invalid 'ip route get' JSON: {error}"))?;
+    let entries = document
+        .as_array()
+        .ok_or_else(|| "'ip route get' JSON did not contain an array".to_owned())?;
+    let entry = entries
+        .first()
+        .ok_or_else(|| format!("the kernel returned no route for {destination}"))?;
+
+    Ok(RouteLookup {
+        schema_version: 1,
+        queried_destination: destination.to_owned(),
+        resolved_destination: entry.get("dst").and_then(value_as_string),
+        gateway: entry
+            .get("gateway")
+            .or_else(|| entry.get("via"))
+            .and_then(value_as_string),
+        device: entry.get("dev").and_then(Value::as_str).map(str::to_owned),
+        preferred_source: entry
+            .get("prefsrc")
+            .or_else(|| entry.get("src"))
+            .and_then(value_as_string),
+        table: entry.get("table").and_then(value_as_string),
+        route_type: entry.get("type").and_then(value_as_string),
+        uid: entry
+            .get("uid")
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok()),
+    })
+}
+
 fn value_as_string(value: &Value) -> Option<String> {
     match value {
         Value::String(value) => Some(value.clone()),
         Value::Number(value) => Some(value.to_string()),
         _ => None,
     }
+}
+
+fn sort_routes(routes: &mut [Route]) {
+    routes.sort_by(|left, right| {
+        let left_is_not_default = left.destination != "default";
+        let right_is_not_default = right.destination != "default";
+        left_is_not_default
+            .cmp(&right_is_not_default)
+            .then_with(|| left.family.cmp(&right.family))
+            .then_with(|| left.destination.cmp(&right.destination))
+            .then_with(|| left.device.cmp(&right.device))
+            .then_with(|| left.table.cmp(&right.table))
+    });
 }
 
 fn discover_dns(diagnostics: &mut Vec<Diagnostic>) -> Option<DnsConfig> {
@@ -342,7 +458,10 @@ fn warning(component: impl Into<String>, message: impl Into<String>) -> Diagnost
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_ip_addresses, parse_routes};
+    use super::{
+        parse_ip_addresses, parse_policy_rules, parse_route_lookup, parse_routes, sort_routes,
+    };
+    use crate::model::Route;
 
     #[test]
     fn parses_ipv4_and_ipv6_interface_addresses() {
@@ -383,7 +502,78 @@ mod tests {
     }
 
     #[test]
+    fn parses_policy_rule_selectors_and_action() {
+        let input = r#"[
+            {"priority":100,"src":"192.0.2.0/24","fwmark":7,"fwmask":255,"iif":"eth0","uid_start":1000,"uid_end":1099,"ipproto":"tcp","table":"100"},
+            {"priority":200,"src":"all","dst":"198.51.100.0/24","action":"blackhole","goto":300,"suppress_prefixlen":0}
+        ]"#;
+
+        let parsed = parse_policy_rules(input, "ipv4").unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].priority, Some(100));
+        assert_eq!(parsed[0].source.as_deref(), Some("192.0.2.0/24"));
+        assert_eq!(parsed[0].table.as_deref(), Some("100"));
+        assert_eq!(parsed[1].action.as_deref(), Some("blackhole"));
+        assert_eq!(parsed[1].goto, Some(300));
+    }
+
+    #[test]
+    fn parses_route_lookup_result() {
+        let input = r#"[{
+            "dst":"8.8.8.8",
+            "gateway":"192.0.2.1",
+            "dev":"eth0",
+            "prefsrc":"192.0.2.10",
+            "table":"main",
+            "uid":1000
+        }]"#;
+
+        let parsed = parse_route_lookup(input, "8.8.8.8").unwrap();
+        assert_eq!(parsed.queried_destination, "8.8.8.8");
+        assert_eq!(parsed.gateway.as_deref(), Some("192.0.2.1"));
+        assert_eq!(parsed.device.as_deref(), Some("eth0"));
+        assert_eq!(parsed.preferred_source.as_deref(), Some("192.0.2.10"));
+        assert_eq!(parsed.uid, Some(1000));
+    }
+
+    #[test]
+    fn rejects_empty_route_lookup_results() {
+        assert!(parse_route_lookup("[]", "203.0.113.1").is_err());
+    }
+
+    #[test]
+    fn puts_default_routes_before_specific_routes() {
+        let route = |destination: &str, family: &str| Route {
+            family: family.to_owned(),
+            destination: destination.to_owned(),
+            gateway: None,
+            device: None,
+            protocol: None,
+            scope: None,
+            table: None,
+            metric: None,
+            route_type: None,
+        };
+        let mut routes = vec![
+            route("192.0.2.0/24", "ipv4"),
+            route("default", "ipv6"),
+            route("default", "ipv4"),
+        ];
+
+        sort_routes(&mut routes);
+        assert_eq!(routes[0].family, "ipv4");
+        assert_eq!(routes[0].destination, "default");
+        assert_eq!(routes[1].family, "ipv6");
+        assert_eq!(routes[2].destination, "192.0.2.0/24");
+    }
+
+    #[test]
     fn rejects_non_array_route_json() {
         assert!(parse_routes(r#"{"route":"default"}"#, "ipv4").is_err());
+    }
+
+    #[test]
+    fn rejects_non_array_policy_rule_json() {
+        assert!(parse_policy_rules(r#"{"priority":0}"#, "ipv4").is_err());
     }
 }

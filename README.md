@@ -2,60 +2,61 @@
 
 **A read-only Linux network inspection CLI written in Rust.**
 
-DexInspector is being developed as a standalone project. Its first milestone gathers a clear snapshot of local network state without changing routes, firewall rules, DNS settings, interfaces, or services.
+DexInspector is being developed as a standalone project. It gathers a clear snapshot of local network state and asks the kernel to resolve individual route lookups. It does not change routes, firewall rules, DNS settings, interfaces, or services.
 
-## First milestone
+## Current capabilities
 
-- Discover interfaces from `/sys/class/net`.
-- Read link metadata such as interface index, MAC address, MTU, operational state, and carrier state.
-- Read IPv4 and IPv6 addresses through the read-only `ip -j address show` command.
-- Inspect IPv4 and IPv6 routes across routing tables through `ip -j route show table all`.
-- Read nameserver, search-domain, and resolver-option entries from `/etc/resolv.conf`.
+- Discover interfaces from /sys/class/net.
+- Read interface index, MAC address, MTU, operational state, carrier state, and assigned IPv4/IPv6 addresses.
+- Inspect IPv4 and IPv6 routes across routing tables.
+- List IPv4 and IPv6 policy-routing rules, including their selectors and lookup actions.
+- Put default routes at the top of the route report.
+- Explain the kernel's selected route for an IPv4 or IPv6 destination using ip route get.
+- Read nameserver, search-domain, and resolver-option entries from /etc/resolv.conf.
 - Print a human-readable report or a versioned JSON document.
 - Report unavailable tools and partial inspection failures instead of silently hiding them.
 
 ## Requirements
 
-- Linux with a mounted `/sys` filesystem.
-- `iproute2` (the `ip` command) for address and route inspection.
+- Linux with a mounted /sys filesystem.
+- iproute2 (the ip command) for address, route, and policy-rule inspection.
 - Rust stable and Cargo to build from source.
 
-The interface inventory and resolver-file inspection use the standard library. If `iproute2` is missing or a command fails, the report still includes the data that could be collected and adds a diagnostic.
+The interface inventory and resolver-file inspection use the standard library. If iproute2 is missing or a command fails, the report still includes the data that could be collected and adds a diagnostic.
 
 ## Build and run
 
-```bash
-cargo build --release
-./target/release/dex-inspector
-./target/release/dex-inspector inspect --json
-./target/release/dex-inspector inspect --interface wlan0
-```
+- Build: cargo build --release
+- Full report: ./target/release/dex-inspector
+- JSON report: ./target/release/dex-inspector inspect --json
+- One interface: ./target/release/dex-inspector inspect --interface wlan0
+- Explain IPv4 route: ./target/release/dex-inspector route explain 8.8.8.8
+- Explain IPv6 route: ./target/release/dex-inspector route explain 2001:4860:4860::8888
+- JSON route result: ./target/release/dex-inspector route explain 8.8.8.8 --json
 
-Run the tests:
-
-```bash
-cargo test
-cargo fmt --check
-cargo clippy --all-targets --all-features -- -D warnings
-```
+Run the checks with cargo test, cargo fmt --check, and cargo clippy --all-targets --all-features -- -D warnings.
 
 ## JSON contract
 
-JSON output includes `schema_version` so other tools can consume it deliberately. The initial schema version is `1`; fields include:
+The inspection report includes schema_version so other tools can consume it deliberately. The initial schema version is 1; fields include:
 
-- `interfaces`: link metadata and assigned addresses.
-- `routes`: IPv4 and IPv6 routes, including destination, gateway, device, table, and metric when available.
-- `dns`: nameservers, search domains, resolver options, and the resolver-file source.
-- `diagnostics`: component-level warnings when a source is unavailable or incomplete.
+- interfaces: link metadata and assigned addresses.
+- routes: IPv4 and IPv6 routes, including destination, gateway, device, table, and metric when available.
+- policy_rules: IPv4 and IPv6 rule selectors and actions, ordered by family and priority.
+- dns: nameservers, search domains, resolver options, and the resolver-file source.
+- diagnostics: component-level warnings when a source is unavailable or incomplete.
 
-The timestamp is Unix seconds in `generated_at_unix`. The schema is intended for programmatic use by projects such as DexFlux, but it is not yet a stability guarantee for a 1.0 release.
+The route-explanation command also emits a schema-versioned JSON object when --json is supplied. Its fields reflect the kernel's lookup result; optional properties may be absent when iproute2 does not report them.
+
+The timestamp is Unix seconds in generated_at_unix. The schema is intended for programmatic use by projects such as DexFlux, but it is not yet a stability guarantee for a 1.0 release.
 
 ## Safety boundary
 
-This milestone is strictly observational:
+This project is strictly observational:
 
-- No `ip route add/del/replace` or `ip rule` commands.
-- No writes under `/etc`, `/sys`, or `/proc`.
+- Uses ip address show, ip route show, ip rule show, and ip route get only.
+- No ip route add/del/replace or ip rule add/del/flush commands.
+- No writes under /etc, /sys, or /proc.
 - No firewall or NetworkManager changes.
 - No privileged execution and no daemon.
 - Commands are executed directly with argument arrays; no shell is involved.
@@ -64,4 +65,4 @@ Application-specific routing, policy-rule management, persistent profiles, and a
 
 ## Project direction
 
-See [docs/architecture.md](docs/architecture.md) for the initial boundaries and staged roadmap.
+See docs/architecture.md for the boundaries and staged roadmap.
