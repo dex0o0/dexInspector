@@ -1378,6 +1378,14 @@ mod tests {
     fn evidence_validation_rejects_wrong_source_kind_for_a_valid_collector() {
         let mut snapshot = fixture_snapshot();
         snapshot.report.dns.nameservers.clear();
+        let dns_result = snapshot
+            .collectors
+            .iter_mut()
+            .find(|result| result.collector == CollectorId::DnsConfiguration)
+            .unwrap();
+        dns_result.state = CollectorState::Partial;
+        dns_result.items_collected = Some(0);
+        dns_result.issue_codes = vec!["DNS_NAMESERVERS_EMPTY".into()];
         add_collection_issue(
             &mut snapshot,
             CollectorId::DnsConfiguration,
