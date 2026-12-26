@@ -9,7 +9,7 @@
 
 use dex_inspector::{
     api::{CollectorId, CollectorSelection, InspectionOutcome, InspectionRequest, RouteQuery},
-    Inspector,
+    diagnose_snapshot_detailed, FindingConfidence, Inspector,
 };
 use std::collections::BTreeSet;
 use std::env;
@@ -106,6 +106,41 @@ fn inspector_reads_a_disposable_network_namespace() {
                 .expect("kernel route lookup should use the namespace-only default route");
         assert_eq!(route_lookup.lookup.device.as_deref(), Some("di0"));
         assert_eq!(route_lookup.lookup.gateway.as_deref(), Some("192.0.2.1"));
+
+        // Remove the route only inside this disposable namespace, then verify
+        // that the detailed offline rule explains the observed absence.
+        let removed = Command::new("ip")
+            .args(["-4", "route", "del", "default", "dev", "di0"])
+            .status()
+            .expect("failed to remove the test-only route inside the namespace");
+        assert!(removed.success(), "could not remove the namespace-only default route");
+
+        let without_default = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [
+                        CollectorId::Interfaces,
+                        CollectorId::Addresses,
+                        CollectorId::Routes,
+                    ]
+                    .into_iter()
+                    .collect(),
+                ),
+                include_optional_sources: false,
+                ..InspectionRequest::default()
+            })
+            .expect("inspection without the namespace-only default route should succeed");
+        assert_eq!(without_default.outcome, InspectionOutcome::Complete);
+
+        let findings = diagnose_snapshot_detailed(&without_default.snapshot).unwrap();
+        let route_finding = findings
+            .iter()
+            .find(|finding| finding.code == "ROUTE001-IPV4")
+            .expect("the global IPv4 address without a default route should be diagnosed");
+        assert_eq!(route_finding.confidence, FindingConfidence::High);
+        route_finding
+            .validate_against(&without_default.snapshot)
+            .expect("route-absence evidence should resolve to this namespace snapshot");
         return;
     }
 
