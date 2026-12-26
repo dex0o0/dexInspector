@@ -322,7 +322,10 @@ fn render_report(state: &mut UiState, report: &Report) {
     append_heading(&state.views.services, "Network services");
     append_body(
         &state.views.services,
-        &format!("Service manager: {}", report.network_services.service_manager),
+        &format!(
+            "Service manager: {}",
+            report.network_services.service_manager
+        ),
     );
     append_service_group(
         &state.views.services,
@@ -381,7 +384,10 @@ fn render_report(state: &mut UiState, report: &Report) {
 
     append_heading(&state.views.diagnostics, "Inspection diagnostics");
     if report.diagnostics.is_empty() {
-        append_empty(&state.views.diagnostics, "No diagnostics. All available inspection sources completed without reported warnings.");
+        append_empty(
+            &state.views.diagnostics,
+            "No diagnostics. All available inspection sources completed without reported warnings.",
+        );
     }
     for diagnostic in &report.diagnostics {
         append_body(
@@ -421,10 +427,7 @@ fn append_service_group(
 
 fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
     button.set_sensitive(false);
-    state
-        .borrow()
-        .status
-        .set_text("Inspecting network state…");
+    state.borrow().status.set_text("Inspecting network state…");
 
     let (sender, receiver) = mpsc::channel();
     let worker = thread::Builder::new()
@@ -475,7 +478,10 @@ fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
             }
             Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
             Err(TryRecvError::Disconnected) => {
-                state.borrow().status.set_text("Inspection worker stopped unexpectedly.");
+                state
+                    .borrow()
+                    .status
+                    .set_text("Inspection worker stopped unexpectedly.");
                 button.set_sensitive(true);
                 glib::ControlFlow::Break
             }
