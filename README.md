@@ -137,11 +137,14 @@ The GUI requires Rust 1.92 or newer with the current GTK bindings. It refreshes 
 The root package exposes a reusable library crate named <code>dex_inspector</code>:
 
 ```rust
-use dex_inspector::inspect;
+use dex_inspector::{diagnose, inspect};
 
 fn main() {
     let report = inspect(None).expect("network inspection failed");
     println!("interfaces found: {}", report.interfaces.len());
+
+    let findings = diagnose(&report);
+    println!("diagnostic findings: {}", findings.len());
 }
 ```
 
