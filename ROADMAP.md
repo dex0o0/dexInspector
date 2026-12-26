@@ -54,11 +54,11 @@ DexInspector is a read-only Linux network inspection tool. The roadmap prioritiz
 
 ## Milestone 2 — Extract the shared Rust core
 
-- [ ] Move report models and read-only discovery APIs into a reusable library crate.
-- [ ] Keep the CLI as a thin frontend over that library.
-- [ ] Preserve existing command syntax and JSON behavior unless a documented schema change is required.
-- [ ] Add public-API tests and document the library contract.
-- [ ] Keep GTK and desktop dependencies out of the core and CLI dependency graph.
+- [x] Move report models and read-only discovery APIs into the `dex_inspector` library crate.
+- [x] Keep the CLI as a thin frontend over that library.
+- [x] Preserve existing command syntax and JSON behavior.
+- [x] Add public-API compile tests and a library usage example.
+- [x] Keep GTK and desktop dependencies out of the core and CLI dependency graph.
 
 **Exit criteria:** CLI behavior remains covered by tests, and a second binary can consume the core without parsing CLI output or spawning the CLI.
 
