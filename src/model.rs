@@ -135,3 +135,24 @@ pub struct Diagnostic {
 pub enum DiagnosticSeverity {
     Warning,
 }
+
+/// A rule-based observation derived from a collected network snapshot.
+#[derive(Debug, Clone, Serialize)]
+pub struct Finding {
+    /// Stable identifier for consumers that want to handle specific rules.
+    pub code: String,
+    pub severity: FindingSeverity,
+    pub title: String,
+    pub summary: String,
+    pub evidence: Vec<String>,
+    pub recommendation: String,
+}
+
+/// Finding severity is intentionally conservative until rules have broader
+/// cross-distribution validation.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FindingSeverity {
+    Info,
+    Warning,
+}

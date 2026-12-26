@@ -1,13 +1,16 @@
-//! Shared, read-only network inspection functionality for DexInspector.
+//! Shared, read-only network inspection and diagnostics for DexInspector.
 //!
-//! This crate exposes structured network snapshots and kernel-backed route
-//! lookups. It contains no terminal UI or GTK dependencies.
+//! This crate exposes structured network snapshots, conservative diagnostics,
+//! and kernel-backed route lookups. It contains no terminal UI or GTK
+//! dependencies.
 
 #![forbid(unsafe_code)]
 
+mod diagnostics;
 mod discovery;
 
-/// Public data models returned by the inspection API.
+/// Public data models returned by the inspection and diagnostics APIs.
 pub mod model;
 
+pub use diagnostics::diagnose;
 pub use discovery::{explain_route, inspect};

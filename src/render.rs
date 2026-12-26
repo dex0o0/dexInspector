@@ -1,6 +1,6 @@
 use dex_inspector::model::{
-    DiagnosticSeverity, DnsOwnership, NetworkServices, PolicyRule, Report, RouteLookup,
-    RouteLookupStatus, SystemdUnitStatus,
+    DiagnosticSeverity, DnsOwnership, Finding, FindingSeverity, NetworkServices, PolicyRule,
+    Report, RouteLookup, RouteLookupStatus, SystemdUnitStatus,
 };
 
 pub fn print_report(report: &Report) {
@@ -199,6 +199,37 @@ pub fn print_route_explanation(result: &RouteLookup) {
 
     println!("\nThis is the kernel's result for a destination-only route lookup.");
     println!("Read-only inspection: no network settings were changed.");
+}
+
+pub fn print_findings(findings: &[Finding]) {
+    println!("DexInspector — read-only network diagnostics");
+
+    if findings.is_empty() {
+        println!("\nNo findings were produced from the available evidence.");
+        println!("This does not guarantee that every network path or service is working.");
+        println!("\nRead-only analysis: no network settings were changed.");
+        return;
+    }
+
+    println!("\nFINDINGS ({})", findings.len());
+    for finding in findings {
+        let severity = match finding.severity {
+            FindingSeverity::Info => "info",
+            FindingSeverity::Warning => "warning",
+        };
+
+        println!("\n[{}] {} — {}", severity, finding.code, finding.title);
+        println!("  {}", finding.summary);
+
+        for evidence in &finding.evidence {
+            println!("  evidence: {evidence}");
+        }
+
+        println!("  next step: {}", finding.recommendation);
+    }
+
+    println!("\nThese are evidence-based observations, not automatic repair instructions.");
+    println!("Read-only analysis: no network settings were changed.");
 }
 
 fn format_policy_rule(rule: &PolicyRule) -> String {
