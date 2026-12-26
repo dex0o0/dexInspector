@@ -17,7 +17,11 @@ Do not describe an environment as supported merely because the project compiles 
 
 ## Diagnostic evidence contract
 
-The current `Snapshot` contains evidence records with an ID, source kind, optional subject, observation timestamp, and description. Engine-generated records remain collector-level summaries, but now identify the collector in `subject`. The legacy `Finding` type still contains human-readable evidence strings and does not expose confidence. The first Core D slice adds `DetailedFinding`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)` without changing the legacy public model or serialized report shape. Each detailed reference carries the supporting report field path and observed value while pointing to a validated snapshot evidence ID. This is an additive bridge; future rules may require more granular, independently addressable observation records.
+The `Snapshot` stores evidence records with stable IDs, source kinds, optional subjects, observation timestamps, and descriptions. New collector summaries identify their collector in `subject`; new structured collection issues receive individual `CollectionIssue` evidence records. Legacy evidence without a subject remains supported through the stable collector evidence ID convention.
+
+The detailed API adds `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)` while preserving the legacy `Finding` and compatibility functions. References carry an evidence ID, collector, report/issue field path, and observed value. `DetailedFinding::validate_against` validates the snapshot, evidence ID, collector ownership, path, and current value.
+
+Snapshot request scope is retained in the optional `Snapshot.scope` field. New snapshots distinguish an unfiltered run from an interface-filtered run. Old serialized snapshots deserialize with unknown scope and cannot produce host-wide route-absence findings.
 
 A detailed finding must:
 
@@ -39,27 +43,30 @@ Suggested confidence semantics:
 
 When a rule's required evidence is unavailable, the preferred result is no finding or an explicit indeterminate rule outcome, not a negative inference. A missing record is not evidence that the corresponding network configuration does not exist.
 
-### First implementation slice
+### Implemented detailed-rule coverage
 
 - [x] Add `diagnose_snapshot_detailed(&Snapshot)` and additive detailed-finding types.
-- [x] Emit `DNS001` only when the resolver collector completed, or was partial solely due to `DNS_NAMESERVERS_EMPTY` being observed, and a matching resolver provenance record exists.
-- [x] Mark the empty-nameserver partial case as medium confidence; do not convert unavailable, skipped, failed, or ambiguous resolver collection into a finding.
-- [x] Include references to `report.dns.source` and `report.dns.nameservers`, each linked to the snapshot's resolver evidence ID.
-- [ ] Persist request scope (especially `interface_filter`) before enabling detailed route-absence findings. A selected/filtered snapshot cannot establish that no default route exists elsewhere.
-- [ ] Extend detailed evidence coverage to route and collection-quality rules, then expand field-level evidence generation for other collector observations.
+- [x] `DNS001`: require a complete resolver collector or the single known `DNS_NAMESERVERS_EMPTY` partial outcome, zero item count, consistent structured issue metadata, and resolver provenance. The known partial case is medium confidence.
+- [x] `ROUTE001-IPV4` and `ROUTE001-IPV6`: require a complete address collector, a known unfiltered scope, and family-complete route coverage. A partial route collector may support one family only when the recorded failure is isolated to the other family.
+- [x] `INSPECT001`: require every issue to have a collector identity and a matching issue evidence record; confidence describes the existence of the recorded issues, not a network fault.
+- [x] Validate each evidence reference against the same snapshot, including identifier, collector, field path, and current observed value.
+- [x] Retain optional request scope. Filtered or unknown scope suppresses route-absence findings; old JSON without the field remains readable.
+- [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` API.
+- [ ] Expand parser/service-manager/VPN/non-systemd fixtures and add isolated namespace integration tests.
+- [ ] Live-test another systemd distribution and a non-systemd distribution before claiming broader support.
 
-The first API intentionally emits only `DNS001`. The legacy diagnosis API continues to expose the existing rule set.
+The exact rule prerequisites and limitations are published in [diagnostic-rules.md](diagnostic-rules.md).
 
-## Initial rule catalog to formalize
+## Detailed rule catalog
 
-The current implementation has a deliberately small set of rules. Core D should document and fixture-test these before expanding the catalog.
+The detailed API currently supports the four rules described in [diagnostic-rules.md](diagnostic-rules.md). The table below summarizes their required evidence and limitations.
 
 | Rule code | Current observation | Required source coverage | Important limitation |
 |---|---|---|---|
 | `DNS001` | No nameserver entries were observed in the resolver source. | Resolver collector is complete, or partial solely due to `DNS_NAMESERVERS_EMPTY`, with a matching `ResolvConf` evidence record. | Complete source coverage is high confidence; the known empty-list partial outcome is medium confidence. This does not prove DNS resolution is unavailable; a local resolver or another configuration source may be in use. |
-| `ROUTE001-IPV4` | A global IPv4 address exists but no IPv4 default route was observed. | Address collection and IPv4 route collection must be complete. | May be intentional for LAN-only or policy-routed hosts. |
-| `ROUTE001-IPV6` | A global IPv6 address exists but no IPv6 default route was observed. | Address collection and IPv6 route collection must be complete. | May be intentional for LAN-only or policy-routed hosts. |
-| `INSPECT001` | Collection diagnostics indicate that some report data may be incomplete. | One or more collection issues/diagnostics are present. | Reports an inspection limitation, not a network fault. |
+| `ROUTE001-IPV4` | A global IPv4 address exists but no IPv4 default route was observed. | Address collector complete; IPv4 route data complete; known unfiltered request scope. An IPv6-only route failure does not invalidate IPv4 coverage. | May be intentional for LAN-only or policy-routed hosts. |
+| `ROUTE001-IPV6` | A global IPv6 address exists but no IPv6 default route was observed. | Address collector complete; IPv6 route data complete; known unfiltered request scope. An IPv4-only route failure does not invalidate IPv6 coverage. | May be intentional for LAN-only or policy-routed hosts. |
+| `INSPECT001` | One or more structured collection issues occurred. | Every issue has collector identity and a matching issue evidence record in this snapshot. | High confidence in the issue records, not in any inferred network fault. |
 
 The exact implementation must use structured collector outcomes and issue codes wherever available. It must not rely solely on matching human-readable diagnostic messages when a typed status is available.
 
@@ -92,10 +99,12 @@ Integration tests are opt-in until CI has a suitably isolated runner and the cle
 
 ## Completion checklist
 
-- [ ] Publish the current rule catalog and document each rule's prerequisites, confidence, evidence, limitations, and stable code.
-- [x] Add the initial additive structured finding result for `DNS001`, with validated evidence references and explicit confidence.
-- [ ] Extend structured findings to the remaining rules only after their source coverage and request scope are represented explicitly.
-- [ ] Ensure rules distinguish empty data from unavailable or incomplete collection.
+- [x] Publish the detailed rule catalog with stable codes, prerequisites, confidence, evidence paths, limitations, and suppression conditions.
+- [x] Add structured findings for all four current rule codes while preserving legacy APIs.
+- [x] Validate detailed references against snapshot evidence IDs, collector ownership, field paths, and current values.
+- [x] Persist request scope and suppress route-absence claims for filtered or legacy unknown-scope snapshots.
+- [x] Add individual provenance records for structured collection issues and require them for `INSPECT001`.
+- [ ] Expand manager/resolver/VPN/non-systemd fixtures and isolated namespace integration tests.
 - [ ] Expand manager, VPN-related, policy-routing, resolver, and non-systemd fixtures.
 - [ ] Add isolated namespace/VM integration coverage with reliable cleanup.
 - [ ] Live-test at least one additional systemd distribution.
