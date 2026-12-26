@@ -4,11 +4,11 @@
 
 DexInspector is a standalone Linux network-inspection tool. It explains the machine's current network state before any future feature considers changing that state.
 
-The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs independent collectors through an internal Linux platform adapter, and both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess. Core A/B contracts and engine/collector boundaries are implemented. Core C route queries and offline snapshot operations are also on `master`; PR #17 passed the combined Core/GUI CI run `51947317762`.
+The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs seven independent collectors through an internal Linux platform adapter; the CLI and GUI consume the same library models and do not invoke the CLI as a subprocess. Core A–C are implemented on `master`. PR #17 delivered Core C operations, and PR #18 fixed collector progress-event ordering; PR #18's combined Core/GUI CI run `51948319443` passed.
 
 ## Target core architecture
 
-The target design for the complete interactive application is specified in [core-design.md](core-design.md). The current engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, lifecycle/issue events, and partial snapshots. Core C provides validated route-query selectors, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Broader diagnostic evidence and cross-distribution validation remain.
+The target design for the complete interactive application is specified in [core-design.md](core-design.md). The implemented engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, ordered lifecycle/progress/issue events, partial snapshots, selector-aware route queries, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Core D is next: structured finding-to-evidence links, explicit confidence, broader diagnostic fixtures, and platform validation.
 
 The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
 
@@ -24,7 +24,7 @@ The existing `inspect`, `explain_route`, and `diagnose` functions remain compati
 - **Linux platform adapter:** provides fakeable filesystem operations and a closed set of typed `iproute2`/`systemd` commands. Child commands are executed without a shell, with bounded output, deadlines, and cancellation.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
-- **Diagnostics engine:** evaluates an already collected `Report` using deterministic rules. It performs no system calls and returns findings with stable codes, severity, evidence, and cautious recommendations.
+- **Diagnostics engine:** evaluates an already collected `Report` or validated `Snapshot` offline. The current compatibility `Finding` model returns stable codes, severity, human-readable evidence, and cautious recommendations. Core D will add an additive detailed result with confidence and validated references to snapshot evidence records.
 - **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers. The additive `api` module defines typed inspection requests, collector selection/outcomes, collection issues, evidence provenance, snapshot envelopes, progress events, cancellation tokens, and typed errors.
 - **Renderer:** prints a human-readable summary in the CLI. JSON serialization uses the same model structures.
 
@@ -116,9 +116,11 @@ A source may be unavailable or partially readable. Such cases are represented as
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification (including relative symlinks), systemd status parsing, route ordering, diagnostic rule fixtures, fake-platform engine tests for complete/partial/selective/timed-out/cancelled runs, bounded-output/cancellation tests, a GTK finding-formatting helper test, and compile-time checks of the public library API. Combined Core A+B CI passed on run `51928057835`.
+The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes tests for both the root package and optional GTK4 package. The workflow currently runs on GitHub Actions `ubuntu-latest`. It covers parser behavior, route lookup handling, resolver ownership (including relative symlinks), service-status parsing, diagnostic fixtures, fake-platform complete/partial/selective/timed-out/cancelled runs, bounded-output/cancellation behavior, GUI helpers, and public API compilation. Core A–C and the PR #18 event-order follow-up have passed the combined Core/GUI checks; PR #18 run `51948319443` is the latest recorded CI baseline for this documentation update.
 
-The maintainer has validated the discovery report on Arch Linux. The initial GTK4 frontend still requires runtime validation on the maintainer's desktop. Cross-distribution and non-systemd validation remain future work. A successful CI result for a given commit should be verified from that commit's GitHub Actions run rather than inferred from the presence of the workflow file.
+The maintainer has run the full seven-collector inspection on Arch Linux, with all collectors reporting complete and no collection issues in the observed run. This is a successful Arch smoke test, not a multi-distribution support claim. The CI runner's Ubuntu environment is not counted as live distro validation. No live non-systemd environment or disposable namespace/VM integration matrix is yet recorded.
+
+Core D validation work is tracked in [core-d-validation.md](core-d-validation.md). Each environment must be labelled as fixture-tested, CI-tested, or live-tested; those levels are not interchangeable.
 
 ## Roadmap
 
@@ -140,15 +142,15 @@ The maintainer has validated the discovery report on Arch Linux. The initial GTK
 - Destination-only IPv4/IPv6 route explanation.
 - Read-only safety boundary.
 
-The next work is maintainer-side runtime validation, UI refinement, expanded diagnostic fixtures, and documenting downstream finding-code stability.
+The next work is Core D evidence quality, expanded diagnostic fixtures, and platform validation. Major UI refinement remains deferred until Core D's exit gate is met.
 
 ### Milestone 4 — Validation and distribution
 
-Validate on additional distributions and service-manager configurations, expand fixtures for resolver edge cases, audit subprocess behavior and failure handling, and document packaging.
+Core D now owns additional distribution and service-manager validation, resolver fixtures, and confidence/evidence hardening. Packaging instructions remain tracked separately.
 
 ### Milestone 5 — Read-only diagnostics
 
-The pure rule engine and CLI command are implemented. Early rules cover empty observed nameserver lists, global addresses without an observed default route, and incomplete collection warnings. The GTK4 Diagnostics view presents these findings with evidence and recommendations. Findings are observations, not definitive connectivity tests.
+The pure rule engine, CLI command, and GTK4 Diagnostics view are implemented. The baseline rules cover empty observed nameserver lists, global addresses without an observed default route, and incomplete collection warnings. Findings are observations, not definitive connectivity tests. Core D will add structured evidence references, explicit confidence, and wider ambiguity/platform fixtures.
 
 ### Milestone 6 — Explicit network controller
 
