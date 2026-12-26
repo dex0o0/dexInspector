@@ -4,7 +4,7 @@
 
 DexInspector is a standalone Linux network-inspection tool. It explains the machine's current network state before any future feature considers changing that state.
 
-The current implementation consists of a reusable synchronous Rust library, a lightweight CLI, and a separate GTK4 desktop package. Both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess.
+The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs independent collectors through an internal Linux platform adapter, and both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess.
 
 ## Target core architecture
 
@@ -16,17 +16,19 @@ The existing `inspect`, `explain_route`, and `diagnose` functions remain compati
 
 ## Components
 
-- **Library API:** exposes structured report models, compatibility functions (`inspect`, `explain_route`, and `diagnose`), and the initial interactive contract types in `api.rs`.
+- **Library API:** exposes structured report models, compatibility functions (`inspect`, `explain_route`, and `diagnose`), plus `Inspector`, typed requests, snapshots, outcomes, events, and cancellation.
 - **CLI binary:** parses inspection, diagnostics, and route-explanation commands and selects text or JSON output by calling the library.
 - **GTK4 frontend:** presents the report in a native desktop window, supports manual refresh, and requests destination-only route lookups through the shared API.
-- **Discovery:** reads link metadata from sysfs, address/route/policy-rule data from iproute2 JSON output, resolver configuration from `/etc/resolv.conf`, and optional service state from read-only systemctl queries.
+- **Inspection engine:** validates requests, runs selected collectors in deterministic order, emits lifecycle/issue events, enforces collector deadlines, and assembles full or partial snapshots.
+- **Collectors:** independently gather interfaces, addresses, routes, policy rules, DNS configuration, resolver ownership, and service state. Each collector returns its own status and issues.
+- **Linux platform adapter:** provides fakeable filesystem operations and a closed set of typed `iproute2`/`systemd` commands. Child commands are executed without a shell, with bounded output, deadlines, and cancellation.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
 - **Diagnostics engine:** evaluates an already collected `Report` using deterministic rules. It performs no system calls and returns findings with stable codes, severity, evidence, and cautious recommendations.
 - **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers. The additive `api` module defines typed inspection requests, collector selection/outcomes, collection issues, evidence provenance, snapshot envelopes, progress events, cancellation tokens, and typed errors.
 - **Renderer:** prints a human-readable summary in the CLI. JSON serialization uses the same model structures.
 
-The discovery layer invokes `ip` and `systemctl` with fixed argument arrays through `std::process::Command`. It does not use a shell and does not accept arbitrary commands from the user. Route destinations are parsed as IP addresses before they are passed to `ip route get`. Argument parsing and terminal formatting remain in the CLI, so frontends consume the same models without depending on terminal output.
+The platform adapter maps a closed `PlatformCommand` enum to fixed executable/argument combinations. It does not use a shell and does not accept arbitrary commands from callers. Route destinations are typed as `IpAddr` before a lookup request is formed. The adapter reads stdout and stderr concurrently, caps captured output, polls child completion, and kills the child on timeout or cancellation. Filesystem and command operations are behind the internal `Platform` trait so collector tests can use fixtures without reading or changing the host.
 
 ## Package boundaries
 
@@ -45,11 +47,12 @@ The package is named `dex-inspector`; its Rust library crate is `dex_inspector`.
 - `inspect(Option<&str>) -> Result<Report, String>` collects the current system snapshot. An optional interface name filters the interface list and associated routes.
 - `explain_route(IpAddr) -> Result<RouteLookup, String>` asks the kernel for a destination-only route lookup.
 - `diagnose(&Report) -> Vec<Finding>` evaluates the supplied snapshot only; it does not refresh the host or make changes.
-- Initial interactive contracts are exposed under `dex_inspector::api` and re-exported at the crate root: `InspectionRequest`, `InspectionEvent`, `InspectionResult`, `CancellationToken`, collector state/selection types, evidence, and typed errors.
-- `Snapshot` wraps the existing `Report` with a versioned envelope and per-collector outcomes. Its `validate` method checks schema version, timestamps/duration, unique collectors, and evidence identifiers.
-- Existing report models now support Serde deserialization as well as serialization, enabling validated offline snapshot import.
+- `Inspector::linux() -> Result<Inspector, InspectionError>` creates the Linux engine. `run` executes a request; `run_with_observer` emits typed lifecycle and issue events and accepts a cancellation token.
+- `InspectionRequest` supports full or selected collectors, interface filtering, command/collector deadlines, output bounds, and optional-source selection.
+- `Snapshot` wraps the existing `Report` with versioned metadata, per-collector outcomes, structured issues, and evidence provenance. `validate` checks schema versions, timestamp order, unique collectors, and evidence identifiers.
+- Existing report models support Serde deserialization as well as serialization, enabling validated offline snapshot import.
 
-The interactive contracts are additive but are not yet connected to an execution engine. The legacy functions remain the working entry points until the collector/engine milestone is complete.
+The legacy functions remain compatibility entry points and now call the same collector engine/platform path.
 
 The library has no GTK or terminal-rendering dependency. The CLI and GUI call this API directly rather than invoke the CLI as a subprocess or parse its output.
 
