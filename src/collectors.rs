@@ -15,7 +15,7 @@ use crate::model::{
 use crate::platform::{AddressFamily, Platform, PlatformCommand, PlatformError, ServiceUnit};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const SYSFS_NET: &str = "/sys/class/net";
@@ -963,8 +963,8 @@ fn resolver_owner_for_target(target: &Path) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        infer_dns_owner, parse_ip_addresses, parse_policy_rules, parse_routes,
-        parse_systemd_service_status, resolver_owner_for_target, sort_routes,
+        absolute_resolver_link_target, infer_dns_owner, parse_ip_addresses, parse_policy_rules,
+        parse_routes, parse_systemd_service_status, resolver_owner_for_target, sort_routes,
     };
     use crate::model::Route;
     use std::path::Path;
