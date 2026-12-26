@@ -100,6 +100,9 @@ pub fn diagnose_snapshot_detailed(
 
     let evidence_id = source_evidence.id.clone();
     let source = snapshot.report.dns.source.clone();
+    if source.trim().is_empty() {
+        return Ok(Vec::new());
+    }
 
     Ok(vec![DetailedFinding {
         code: "DNS001".into(),
