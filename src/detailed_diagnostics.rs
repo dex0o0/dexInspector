@@ -90,6 +90,10 @@ pub fn diagnose_snapshot_detailed(
         })
         .collect();
 
+    if collector_result.items_collected != Some(0) {
+        return Ok(Vec::new());
+    }
+
     let confidence = match collector_result.state {
         CollectorState::Complete
             if collector_result.issue_codes.is_empty() && dns_issues.is_empty() =>
@@ -101,6 +105,7 @@ pub fn diagnose_snapshot_detailed(
                 && collector_result.issue_codes[0] == "DNS_NAMESERVERS_EMPTY"
                 && dns_issues.len() == 1
                 && dns_issues[0].code == "DNS_NAMESERVERS_EMPTY"
+                && dns_issues[0].collector == Some(CollectorId::DnsConfiguration)
                 && dns_issues[0].severity == CollectionIssueSeverity::Warning =>
         {
             FindingConfidence::Medium
@@ -353,7 +358,20 @@ mod tests {
             true,
         );
         missing_issue.issues.clear();
-        assert!(diagnose_snapshot_detailed(&missing_issue)
+        let mut unknown_issue_source = snapshot(
+            CollectorState::Partial,
+            &["DNS_NAMESERVERS_EMPTY"],
+            &[],
+            true,
+        );
+        unknown_issue_source.issues[0].collector = None;
+        assert!(diagnose_snapshot_detailed(&unknown_issue_source)
+            .unwrap()
+            .is_empty());
+
+        let mut missing_count = snapshot(CollectorState::Complete, &[], &[], true);
+        missing_count.collectors[0].items_collected = None;
+        assert!(diagnose_snapshot_detailed(&missing_count)
             .unwrap()
             .is_empty());
     }
