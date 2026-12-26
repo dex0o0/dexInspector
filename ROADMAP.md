@@ -98,28 +98,64 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Tagged Linux binary releases
 
-**Status: Workflow prepared; awaiting the first matching version tag.**
+**Status: v0.1.0 published.**
 
 - [x] Trigger release builds when a <code>v*</code> tag is pushed.
 - [x] Build separate CLI and GTK4 desktop executables for Linux x86_64.
 - [x] Verify the tag matches the root Cargo package version.
 - [x] Attach binaries, runtime notes, and SHA-256 checksums to a GitHub Release.
-- [ ] Validate the first tagged release.
+- [x] Validate the first tagged release workflow and upload both Linux x86_64 binaries.
+- [ ] Run the published binaries on the maintainer's Arch Linux desktop.
 - [ ] Add other architectures or distributions after defining a reliable validation matrix.
 
-## Later milestone — Publish the shared Rust package to crates.io
+## crates.io package
 
-**Status: Package metadata and licensing prepared; publication not yet performed.**
+**Status: v0.1.0 published.**
 
-- [x] Select the dual <code>MIT OR Apache-2.0</code> license.
-- [x] Add both complete license texts and Cargo license metadata.
-- [x] Exclude the separate GTK4 frontend from the root library/CLI crate archive.
-- [ ] Review the published file set with <code>cargo package --list</code>.
-- [ ] Verify package contents and compilation with <code>cargo publish --dry-run</code>.
-- [ ] Publish the <code>dex-inspector</code> package, exposing the <code>dex_inspector</code> library crate.
-- [ ] Document the library API and supported Linux data-source requirements for downstream consumers.
+- [x] Select the dual <code>MIT OR Apache-2.0</code> license and add both license texts.
+- [x] Complete Cargo metadata, including homepage, repository, README, keywords, and categories.
+- [x] Exclude the separate GTK4 frontend and repository-only files from the root crate archive.
+- [x] Review the package file list and complete <code>cargo publish --dry-run --locked</code>.
+- [x] Publish <code>dex-inspector</code> v0.1.0.
+- [ ] Keep crate documentation and installation instructions synchronized with future releases.
 
-The root <code>dex-inspector</code> package contains the reusable library and CLI. The GTK4 frontend remains a separate package and is not required by library consumers.
+The root package provides both the <code>dex_inspector</code> library and <code>dex-inspector</code> CLI. The GTK4 frontend remains a separate package and is not required by library consumers.
+
+
+## Milestone 5 — Read-only network diagnostics
+
+**Status: Initial rule engine implemented; rule coverage and GUI integration in progress.**
+
+- [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
+- [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
+- [x] Detect an empty observed nameserver list without claiming DNS is necessarily offline.
+- [x] Flag a global address with no observed default route as an informational observation, including alternate routing tables in the check.
+- [x] Surface partial-collection warnings as an explicit finding.
+- [x] Add the <code>diagnose</code> CLI command with text and JSON output.
+- [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
+- [ ] Add more fixture coverage for NetworkManager, systemd-networkd, VPN, policy-routing, and non-systemd cases.
+- [ ] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
+- [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
+
+**Exit criteria:** every finding has a stable code, traceable evidence, a cautious recommendation, and tests that cover normal and ambiguous configurations. Diagnostics remain read-only.
+
+## Milestone 6 — Explicit network controller
+
+**Status: Design only; no network-changing code is implemented.**
+
+The controller must remain separate from the read-only discovery and diagnostics core. The initial direction is:
+
+- [ ] Design a separate controller package/module with explicit backend adapters; do not add mutation commands to <code>inspect</code> or <code>diagnose</code>.
+- [ ] Detect the active configuration owner and refuse changes when ownership is ambiguous or conflicting.
+- [ ] Provide a human-readable plan and dry-run preview before any operation.
+- [ ] Require an explicit user confirmation for every apply operation.
+- [ ] Capture relevant pre-change state and write a restorable backup before applying changes.
+- [ ] Verify the resulting state and provide a bounded rollback path on failure.
+- [ ] Request elevated privileges only for the specific operation that needs them; never run the whole GUI as root.
+- [ ] Log the requested change, evidence, result, and rollback status.
+- [ ] Add integration tests with isolated network namespaces or disposable virtual machines before enabling real-host operations.
+
+**Hard safety gate:** no automatic repair, silent manager takeover, or destructive fallback. Unsupported managers, ambiguous ownership, failed backups, and unverified rollback must fail closed.
 
 ## Later research — Application-specific routing
 
