@@ -313,6 +313,8 @@ pub struct Snapshot {
 impl Snapshot {
     /// Validate envelope invariants after construction or deserialization.
     pub fn validate(&self) -> Result<(), SnapshotValidationError> {
+        RunId::new(self.metadata.run_id.as_str())?;
+
         if self.metadata.schema_version != SNAPSHOT_SCHEMA_VERSION {
             return Err(SnapshotValidationError::UnsupportedSchemaVersion {
                 found: self.metadata.schema_version,
