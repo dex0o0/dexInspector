@@ -5,9 +5,7 @@ use crate::api::{
 };
 use crate::engine::Inspector;
 use crate::model::{Report, RouteLookup, RouteLookupStatus};
-use crate::platform::{
-    AddressFamily, LinuxPlatform, Platform, PlatformCommand, PlatformError,
-};
+use crate::platform::{LinuxPlatform, Platform, PlatformCommand, PlatformError};
 use std::net::IpAddr;
 use std::time::Duration;
 
@@ -67,12 +65,6 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
 pub fn explain_route(destination: IpAddr) -> Result<RouteLookup, String> {
     let platform = LinuxPlatform;
     let cancellation = CancellationToken::new();
-    let family = if destination.is_ipv4() {
-        AddressFamily::Ipv4
-    } else {
-        AddressFamily::Ipv6
-    };
-
     let output = match platform.run_command(
         PlatformCommand::IpRouteGet(destination),
         Duration::from_millis(crate::api::DEFAULT_COMMAND_TIMEOUT_MS),
@@ -80,28 +72,16 @@ pub fn explain_route(destination: IpAddr) -> Result<RouteLookup, String> {
         &cancellation,
     ) {
         Ok(output) => output.stdout,
-        Err(PlatformError::CommandFailed { stderr, .. }) => {
-            if let Some(message) = unreachable_route_error(&stderr) {
-                return Ok(unreachable_route_lookup(&destination.to_string(), message));
+        Err(error) => {
+            if let PlatformError::CommandFailed { stderr, .. } = &error {
+                if let Some(message) = unreachable_route_error(stderr) {
+                    return Ok(unreachable_route_lookup(&destination.to_string(), message));
+                }
             }
-            return Err(PlatformError::CommandFailed {
-                program: "ip".into(),
-                args: vec![
-                    "-j".into(),
-                    if destination.is_ipv4() { "-4" } else { "-6" }.into(),
-                    "route".into(),
-                    "get".into(),
-                    destination.to_string(),
-                ],
-                status: None,
-                stderr,
-            }
-            .to_string());
+            return Err(error.to_string());
         }
-        Err(error) => return Err(error.to_string()),
     };
 
-    let _ = family;
     parse_route_lookup(&output, &destination.to_string())
 }
 
