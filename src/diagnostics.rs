@@ -5,9 +5,7 @@
 //! cannot prove that a configuration is broken.
 
 use crate::api::{CollectionIssue, CollectorId, Snapshot, SnapshotValidationError};
-use crate::model::{
-    Diagnostic, DiagnosticSeverity, Finding, FindingSeverity, Report,
-};
+use crate::model::{Diagnostic, DiagnosticSeverity, Finding, FindingSeverity, Report};
 
 /// Analyze a collected report and return deterministic, evidence-backed findings.
 ///
@@ -144,17 +142,17 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
 /// Analyze a validated snapshot entirely offline, including its structured
 /// collection issues. Deserializing a snapshot and calling this function never
 /// triggers a refresh or any platform access.
-pub fn diagnose_snapshot(
-    snapshot: &Snapshot,
-) -> Result<Vec<Finding>, SnapshotValidationError> {
+pub fn diagnose_snapshot(snapshot: &Snapshot) -> Result<Vec<Finding>, SnapshotValidationError> {
     snapshot.validate()?;
 
     let mut report = snapshot.report.clone();
     for issue in &snapshot.issues {
         let (component, message) = snapshot_issue_diagnostic(issue);
-        if !report.diagnostics.iter().any(|diagnostic| {
-            diagnostic.component == component && diagnostic.message == message
-        }) {
+        if !report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.component == component && diagnostic.message == message)
+        {
             report.diagnostics.push(Diagnostic {
                 severity: DiagnosticSeverity::Warning,
                 component,
@@ -281,8 +279,7 @@ mod tests {
     fn diagnoses_imported_snapshot_issues_without_live_collection() {
         use crate::api::{
             CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult, CollectorState,
-            Evidence, EvidenceSource, RunId, Snapshot, SnapshotMetadata,
-            SNAPSHOT_SCHEMA_VERSION,
+            Evidence, EvidenceSource, RunId, Snapshot, SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
         };
 
         let mut report = sample_report();
