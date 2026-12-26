@@ -774,7 +774,7 @@ mod tests {
                 "options timeout:2",
                 "options rotate",
             ]
-            .join("\\n"),
+            .join("\n"),
         );
         let inspector = Inspector {
             platform: Arc::new(fake),
