@@ -495,4 +495,42 @@ mod tests {
         assert_eq!(args[1], "-6");
         assert_eq!(args[4], "2001:db8::1");
     }
+
+    #[test]
+    fn output_reader_detects_limit_exceeded_without_unbounded_capture() {
+        use super::read_limited;
+        use std::io::Cursor;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        let overflow = Arc::new(AtomicBool::new(false));
+        let reader = read_limited(
+            Cursor::new(b"0123456789".to_vec()),
+            4,
+            Arc::clone(&overflow),
+        );
+        let captured = reader.join().unwrap().unwrap();
+
+        assert_eq!(captured.len(), 5);
+        assert!(overflow.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn cancelled_command_is_rejected_before_process_spawn() {
+        use super::{run_bounded_command, PlatformError};
+        use crate::api::CancellationToken;
+        use std::time::Duration;
+
+        let cancellation = CancellationToken::new();
+        cancellation.cancel();
+        let error = run_bounded_command(
+            PlatformCommand::IpAddressShow,
+            Duration::from_secs(1),
+            1024,
+            &cancellation,
+        )
+        .unwrap_err();
+
+        assert!(matches!(error, PlatformError::Cancelled { .. }));
+    }
 }
