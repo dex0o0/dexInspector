@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod api;
 mod diagnostics;
 mod discovery;
 
@@ -14,3 +15,10 @@ pub mod model;
 
 pub use diagnostics::diagnose;
 pub use discovery::{explain_route, inspect};
+
+pub use api::{
+    CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult,
+    CollectorSelection, CollectorState, Evidence, EvidenceSource, InspectionError, InspectionEvent,
+    InspectionOutcome, InspectionRequest, InspectionResult, RequestValidationError, RunId,
+    Snapshot, SnapshotMetadata, SnapshotValidationError,
+};
