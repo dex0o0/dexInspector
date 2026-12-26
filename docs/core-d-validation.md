@@ -17,7 +17,7 @@ Do not describe an environment as supported merely because the project compiles 
 
 ## Diagnostic evidence contract
 
-The current `Snapshot` contains evidence records with an ID, source kind, subject, observation timestamp, and description. The current `Finding` type still contains only human-readable evidence strings and does not expose confidence. Core D should introduce an additive detailed-finding API rather than silently changing the existing public struct or serialized shape.
+The current `Snapshot` contains evidence records with an ID, source kind, subject, observation timestamp, and description. At present, engine-generated records are primarily collector-level summaries (collector identity and item count), not exact field/value observations for every diagnostic trigger. The current `Finding` type contains only human-readable evidence strings and does not expose confidence. Core D must improve evidence granularity and introduce an additive detailed-finding API rather than silently changing the existing public struct or serialized shape. A reference to a collector summary alone is not sufficient when a rule needs to explain a specific route, address, resolver entry, or service observation.
 
 A detailed finding must:
 
