@@ -458,7 +458,7 @@ fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
                 glib::ControlFlow::Break
             }
             Ok(Err(error)) => {
-                let mut ui = state.borrow_mut();
+                let ui = state.borrow();
                 for container in [
                     &ui.views.overview,
                     &ui.views.interfaces,
