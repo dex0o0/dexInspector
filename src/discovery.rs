@@ -516,16 +516,10 @@ fn discover_network_services(diagnostics: &mut Vec<Diagnostic>) -> NetworkServic
         };
     }
 
-    let network_managers = discover_service_group(
-        NETWORK_MANAGER_UNITS,
-        diagnostics,
-        "network_managers",
-    );
-    let resolver_services = discover_service_group(
-        RESOLVER_SERVICE_UNITS,
-        diagnostics,
-        "resolver_services",
-    );
+    let network_managers =
+        discover_service_group(NETWORK_MANAGER_UNITS, diagnostics, "network_managers");
+    let resolver_services =
+        discover_service_group(RESOLVER_SERVICE_UNITS, diagnostics, "resolver_services");
 
     NetworkServices {
         service_manager: "systemd".into(),
@@ -579,7 +573,9 @@ fn parse_systemd_service_status(input: &str, unit: &str) -> Option<SystemdUnitSt
     Some(SystemdUnitStatus {
         unit: unit.to_owned(),
         load_state: properties.get("LoadState").map(|value| (*value).to_owned()),
-        active_state: properties.get("ActiveState").map(|value| (*value).to_owned()),
+        active_state: properties
+            .get("ActiveState")
+            .map(|value| (*value).to_owned()),
         sub_state: properties.get("SubState").map(|value| (*value).to_owned()),
     })
 }
@@ -604,8 +600,7 @@ fn discover_dns_ownership(dns: &DnsConfig) -> DnsOwnership {
     let detection_target = resolved_target
         .as_deref()
         .or(absolute_link_target.as_deref());
-    let (owner_hint, confidence, evidence) =
-        infer_dns_owner(detection_target, &dns.nameservers);
+    let (owner_hint, confidence, evidence) = infer_dns_owner(detection_target, &dns.nameservers);
 
     DnsOwnership {
         resolver_file: RESOLV_CONF.to_owned(),
@@ -814,7 +809,6 @@ mod tests {
         assert!(json["device"].is_null());
         assert!(json["gateway"].is_null());
     }
-
 
     #[test]
     fn parses_loaded_systemd_service_properties() {
