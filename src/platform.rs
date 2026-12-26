@@ -564,7 +564,6 @@ mod tests {
     use super::{AddressFamily, LinuxPlatform, Platform, PlatformCommand, ServiceUnit};
     use crate::api::RouteQuery;
     use std::fs;
-    use std::net::IpAddr;
     use std::os::unix::fs::symlink;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
