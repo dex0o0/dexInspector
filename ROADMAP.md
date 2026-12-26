@@ -16,7 +16,7 @@ The GTK4 application already exists as a functional prototype. It will not recei
 
 1. **Core design:** define the complete target architecture and public contracts in [docs/core-design.md](docs/core-design.md). This is a design proposal, not an implementation claim.
 2. **Core implementation:** Core A contracts are in place. Core B now connects the typed API to seven independent collectors and a fakeable Linux platform adapter with deadlines, cancellation, bounded commands, and partial-result reporting.
-3. **Core operations and validation:** add selective collection, richer route queries, offline snapshot comparison, diagnostic rule coverage, and cross-distribution tests.
+3. **Core operations and validation:** selective collection and cancellation are implemented; typed route-query selectors, conservative offline snapshot comparison, and snapshot-based offline diagnostics are implemented on the Core C branch. Cross-distribution validation remains.
 4. **UI/UX redesign:** only after the core exit gates pass, redesign the desktop application around the stable interactive API.
 5. **Network controller:** remains a separate future project with its own safety review; it is not part of the read-only core.
 
@@ -45,6 +45,20 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Add fixture coverage for full/partial snapshots, selective collectors, timeout, cancellation, and optional-source skipping.
 - [x] Verify formatting, Clippy, core tests, and GUI tests in CI (run `51928057835`).
 - [ ] Perform real-host runtime validation on Arch Linux.
+
+## Core C — Interactive operations
+
+**Status: implemented on the interactive-operations branch; CI validation pending.**
+
+- [x] Selected-collector requests, deterministic ordering, lifecycle events, and cancellation (delivered with Core B).
+- [x] Typed route query selectors: source address, UID, firewall mark, input interface, and output interface.
+- [x] Preserve the destination-only route lookup API as a compatibility wrapper.
+- [x] Pure offline comparison for interfaces, addresses, routes, policy rules, DNS settings, resolver ownership, and service state.
+- [x] Preserve source run identifiers and evidence references in comparison output.
+- [x] Avoid false removal reports when either snapshot has incomplete or uncollected source data.
+- [x] Validate and diagnose imported snapshots without live collection.
+- [x] Add a non-GUI interactive-core example and focused unit/public API tests.
+- [ ] Confirm Core/GUI formatting, Clippy, and tests in CI for the final branch revision.
 
 ## Baseline — CLI network inspection
 
