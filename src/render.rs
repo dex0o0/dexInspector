@@ -2,7 +2,10 @@ use crate::model::{DiagnosticSeverity, Report};
 
 pub fn print_report(report: &Report) {
     println!("DexInspector — Linux network report");
-    println!("Schema: {} | Generated: Unix {}", report.schema_version, report.generated_at_unix);
+    println!(
+        "Schema: {} | Generated: Unix {}",
+        report.schema_version, report.generated_at_unix
+    );
 
     println!("\nINTERFACES ({})", report.interfaces.len());
     for interface in &report.interfaces {
@@ -81,11 +84,14 @@ pub fn print_report(report: &Report) {
     if !report.diagnostics.is_empty() {
         println!("\nDIAGNOSTICS ({})", report.diagnostics.len());
         for diagnostic in &report.diagnostics {
-            let severity = match diagnostic.severity {
+            let severity = match &diagnostic.severity {
                 DiagnosticSeverity::Warning => "warning",
                 DiagnosticSeverity::Error => "error",
             };
-            println!("  [{severity}] {}: {}", diagnostic.component, diagnostic.message);
+            println!(
+                "  [{severity}] {}: {}",
+                diagnostic.component, diagnostic.message
+            );
         }
     }
 
@@ -101,5 +107,7 @@ fn print_values(label: &str, values: &[String]) {
 }
 
 fn display_option<T: ToString>(value: Option<T>) -> String {
-    value.map(|value| value.to_string()).unwrap_or_else(|| "unknown".into())
+    value
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "unknown".into())
 }
