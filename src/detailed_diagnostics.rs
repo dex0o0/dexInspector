@@ -241,7 +241,7 @@ fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
             provenance,
             CollectorId::DnsConfiguration,
             "report.dns.source",
-            source,
+            &snapshot.report.dns.source,
         ),
         evidence_ref(
             provenance,
