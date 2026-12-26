@@ -251,6 +251,7 @@ The order is intentional: do not redesign the desktop experience while its under
 
 - [x] Selected-collector requests and canonical collector ordering.
 - [x] Typed lifecycle events and cancellable engine execution (implemented with Core B).
+- [x] Emit exact run-level progress as completed/selected collector counts; do not invent intra-collector percentages.
 - [x] Add validated route-query selectors for source address, UID, firewall mark, input interface, and output interface while preserving the destination-only compatibility wrapper.
 - [x] Add pure snapshot comparison for interfaces, addresses, routes, policy rules, DNS, resolver ownership, and service state.
 - [x] Preserve before/after run identifiers and collector evidence references in comparison results.
