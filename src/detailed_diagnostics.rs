@@ -85,8 +85,7 @@ pub fn diagnose_snapshot_detailed(
         .issues
         .iter()
         .filter(|issue| {
-            issue.collector == Some(CollectorId::DnsConfiguration)
-                || issue.code.starts_with("DNS_")
+            issue.collector == Some(CollectorId::DnsConfiguration) || issue.code.starts_with("DNS_")
         })
         .collect();
 
@@ -324,9 +323,7 @@ mod tests {
             false,
         );
 
-        assert!(diagnose_snapshot_detailed(&snapshot)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&snapshot).unwrap().is_empty());
     }
 
     #[test]
