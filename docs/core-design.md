@@ -1,6 +1,6 @@
 # DexInspector Core Design
 
-**Status: Core A, Core B, and Core C are implemented on `master`; Core D implementation has started.** The first additive detailed-finding API covers `DNS001` with explicit confidence and field-level evidence references. The repository has passed core/GUI CI for the merged Core C work and its progress-event ordering follow-up. Arch Linux real-host validation has also been performed; cross-distribution and non-systemd live validation remain open.
+**Status: Core A, Core B, and Core C are implemented on `master`; Core D implementation is in progress.** The detailed snapshot-diagnosis API now covers DNS, IPv4/IPv6 route absence, and collection-quality findings. It includes confidence, exact field-value references, request scope, and per-issue provenance. Arch Linux real-host validation has been performed; cross-distribution and non-systemd live validation remain open.
 
 **Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, provenance records, and validated JSON deserialization are implemented in `src/api.rs`.
 
@@ -266,23 +266,26 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core D — Diagnostic coverage and platform validation
 
-**Status: implementation started.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules. The current implementation checkpoint is the first detailed `DNS001` finding; other rules remain on the legacy API until their coverage can be established safely.
+**Status: implementation in progress.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules. The detailed API covers all four existing rule codes; environment-specific fixtures, isolated integration, and cross-distribution live validation remain open.
 
 #### D1. Evidence-linked findings and confidence
 
-The current `Snapshot` stores `Evidence` records with stable-in-snapshot IDs, source kinds, optional subjects, timestamps, and descriptions. Newly generated records now identify their collector in `subject`, while older snapshots may omit it. The public `Finding` remains unchanged and stores evidence as human-readable strings without explicit confidence. The first additive API introduces `DetailedFinding`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)`. Its initial `DNS001` result links the resolver source and empty nameserver list field paths/values to the validated resolver evidence ID. This provides field-level context without changing the existing snapshot or legacy finding structs; it is not yet a replacement for independently addressable per-field evidence records.
+The public `Finding` remains unchanged and stores evidence as human-readable strings without explicit confidence. The additive API introduces `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)`. Detailed findings cover `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. Each reference resolves to an evidence record in the same snapshot, identifies its collector, and carries a field path and observed value. `DetailedFinding::validate_against` validates the snapshot, evidence ID, collector ownership, field path, and current value.
 
-- [x] Introduce the additive structured representation with stable code, severity, confidence, summary, recommendation, and references to evidence IDs. The initial public entry point is `diagnose_snapshot_detailed(&Snapshot)` and currently emits `DNS001` only.
-- Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
-- Validate every evidence reference against the containing snapshot; reject or explicitly report dangling and duplicate IDs.
-- Define confidence criteria from source quality: direct and complete observations may support high confidence; indirect or corroborated observations may support medium confidence; weak or ambiguous evidence must never be promoted to high confidence.
-- Preserve `Finding`, `diagnose(&Report)`, and existing serialization as compatibility surfaces. Prefer a new detailed snapshot-diagnosis API and a legacy projection over adding mandatory fields to public structs used by downstream code.
-- When a required collector is unavailable, unsupported, skipped, timed out, cancelled, failed, or ambiguously partial, the dependent rule must not treat the missing data as a negative observation. The initial DNS rule accepts only a complete resolver collection or the specific `DNS_NAMESERVERS_EMPTY` partial outcome and lowers confidence for that partial case.
-- Detailed route-absence rules remain disabled until snapshot metadata preserves interface-filter/request scope; otherwise a filtered view could be misrepresented as global absence.
+Snapshots now retain optional `SnapshotScope`. A known unfiltered scope is distinct from a filtered scope; a missing scope on older serialized snapshots remains unknown. New snapshots also include individual collection-issue evidence records in addition to collector summaries. This makes route-absence and collection-quality findings traceable without changing the legacy `Finding` type.
+
+- [x] Introduce the additive detailed-finding representation with category, stable code, severity, confidence, summary, recommendation, and evidence references.
+- [x] Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
+- [x] Validate evidence references against the containing snapshot, including snapshot integrity, evidence ID, collector ownership, field path, and observed value.
+- [x] Define confidence criteria from source quality: complete and internally consistent observations may support high confidence; the known empty-resolver partial result is medium confidence; unavailable or ambiguous evidence is suppressed.
+- [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` compatibility surfaces.
+- [x] Persist request scope in Snapshot. Known unfiltered scope may support host-wide route-absence findings; filtered and unknown scope must suppress them.
+- [x] Add separate provenance records for structured collection issues so collection-quality findings can link to the exact issue.
+- [x] Suppress findings when required collectors are unavailable, unsupported, skipped, timed out, cancelled, failed, or ambiguous. Route rules may use a family whose data completed when the only partial failure belongs to the other IP family.
 
 #### D2. Rule contracts and catalog
 
-Document every implemented rule with its stable code, purpose, severity, confidence requirements, required collectors, evidence IDs/fields, exclusions, and recommendation. The initial catalog must describe the current behavior before adding new rules:
+The implemented rule contract is published in [diagnostic-rules.md](diagnostic-rules.md), including stable codes, category, severity, confidence, source prerequisites, evidence paths, suppression conditions, exclusions, and recommendations.
 
 - `DNS001`: no nameserver entries were observed in an available resolver source. This is informational and does not establish that DNS resolution is broken.
 - `ROUTE001-IPV4` / `ROUTE001-IPV6`: a global address was observed but no default route for that family was found in the collected tables. This may be intentional, including LAN-only or policy-routed configurations.
@@ -316,6 +319,6 @@ Only after Core A–D are accepted should the GTK application receive a substant
 
 The published `dex-inspector` 0.1.0 crate and release binaries remain valid historical releases. The current repository API is newer than that published crate. New core capabilities should first be additive and covered by public API tests.
 
-Before changing public structs or serialized field meanings, decide whether the change is additive or breaking. Core D should prefer an additive detailed-finding type/API that references existing snapshot evidence while preserving the current `Finding` and compatibility functions. Any unavoidable breaking change must be documented, versioned deliberately, and covered by downstream API tests before a new crate release.
+The detailed finding types and functions are additive and preserve the legacy `Finding` and compatibility functions. `Snapshot` gains an optional `scope` field with a Serde default: old serialized snapshots remain readable, and an omitted scope is treated as unknown. This does change Rust source compatibility for downstream code that constructs `Snapshot` with a struct literal; the current published crate is pre-1.0 and predates the interactive snapshot API. The change must be called out in release notes before publishing the next crate version. Downstream API tests cover both the new scope field and legacy JSON deserialization.
 
 The initial implementation should stay in the existing root Rust library package. A multi-crate workspace split can be reconsidered only when a second platform adapter or an independently reusable core justifies the extra packaging and release complexity.
