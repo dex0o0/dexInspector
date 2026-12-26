@@ -293,6 +293,9 @@ impl RunId {
 }
 
 /// Versioned metadata around one immutable point-in-time report.
+///
+/// `duration_ms` is measured from a monotonic clock; wall-clock timestamps may
+/// shift independently if the system clock is adjusted during collection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotMetadata {
     pub schema_version: u32,
@@ -325,15 +328,8 @@ impl Snapshot {
             });
         }
 
-        let Some(elapsed_ms) = self
-            .metadata
-            .completed_at_unix_ms
-            .checked_sub(self.metadata.started_at_unix_ms)
-        else {
+        if self.metadata.completed_at_unix_ms < self.metadata.started_at_unix_ms {
             return Err(SnapshotValidationError::CompletionBeforeStart);
-        };
-        if self.metadata.duration_ms != elapsed_ms {
-            return Err(SnapshotValidationError::DurationMismatch);
         }
 
         if self.report.schema_version != REPORT_SCHEMA_VERSION {
@@ -482,7 +478,6 @@ pub enum SnapshotValidationError {
     UnsupportedSchemaVersion { found: u32, supported: u32 },
     UnsupportedReportSchemaVersion { found: u32, supported: u32 },
     CompletionBeforeStart,
-    DurationMismatch,
     DuplicateCollector(CollectorId),
     EmptyEvidenceId,
     DuplicateEvidenceId(String),
@@ -502,9 +497,6 @@ impl fmt::Display for SnapshotValidationError {
             ),
             Self::CompletionBeforeStart => {
                 formatter.write_str("snapshot completion time precedes its start time")
-            }
-            Self::DurationMismatch => {
-                formatter.write_str("snapshot duration does not match its timestamps")
             }
             Self::DuplicateCollector(collector) => {
                 write!(
@@ -650,7 +642,7 @@ mod tests {
                 run_id: RunId::new("test-run_01").unwrap(),
                 started_at_unix_ms: 1_000,
                 completed_at_unix_ms: 1_250,
-                duration_ms: 250,
+                duration_ms: 260,
             },
             report: empty_report(),
             collectors: vec![super::CollectorResult {
@@ -682,13 +674,6 @@ mod tests {
         decoded.validate().unwrap();
         assert_eq!(decoded, snapshot);
         assert_eq!(decoded.metadata.run_id.as_str(), "test-run_01");
-
-        let mut invalid = decoded.clone();
-        invalid.metadata.duration_ms += 1;
-        assert!(matches!(
-            invalid.validate(),
-            Err(super::SnapshotValidationError::DurationMismatch)
-        ));
 
         let mut invalid_report = decoded.clone();
         invalid_report.report.schema_version += 1;
