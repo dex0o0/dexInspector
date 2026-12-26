@@ -13,6 +13,7 @@ use std::sync::{
 };
 
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+pub const REPORT_SCHEMA_VERSION: u32 = 1;
 
 pub const DEFAULT_COLLECTOR_TIMEOUT_MS: u64 = 10_000;
 pub const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 3_000;
@@ -308,6 +309,7 @@ pub struct Snapshot {
     pub metadata: SnapshotMetadata,
     pub report: crate::model::Report,
     pub collectors: Vec<CollectorResult>,
+    pub issues: Vec<CollectionIssue>,
     pub evidence: Vec<Evidence>,
 }
 
@@ -332,6 +334,13 @@ impl Snapshot {
         };
         if self.metadata.duration_ms != elapsed_ms {
             return Err(SnapshotValidationError::DurationMismatch);
+        }
+
+        if self.report.schema_version != REPORT_SCHEMA_VERSION {
+            return Err(SnapshotValidationError::UnsupportedReportSchemaVersion {
+                found: self.report.schema_version,
+                supported: REPORT_SCHEMA_VERSION,
+            });
         }
 
         let mut collectors = BTreeSet::new();
@@ -471,6 +480,7 @@ impl std::error::Error for InspectionError {}
 pub enum SnapshotValidationError {
     InvalidRunId,
     UnsupportedSchemaVersion { found: u32, supported: u32 },
+    UnsupportedReportSchemaVersion { found: u32, supported: u32 },
     CompletionBeforeStart,
     DurationMismatch,
     DuplicateCollector(CollectorId),
@@ -485,6 +495,10 @@ impl fmt::Display for SnapshotValidationError {
             Self::UnsupportedSchemaVersion { found, supported } => write!(
                 formatter,
                 "snapshot schema version {found} is unsupported (current: {supported})"
+            ),
+            Self::UnsupportedReportSchemaVersion { found, supported } => write!(
+                formatter,
+                "report schema version {found} is unsupported (current: {supported})"
             ),
             Self::CompletionBeforeStart => {
                 formatter.write_str("snapshot completion time precedes its start time")
@@ -646,6 +660,7 @@ mod tests {
                 items_collected: Some(2),
                 issue_codes: Vec::new(),
             }],
+            issues: Vec::new(),
             evidence: Vec::new(),
         };
 
@@ -698,6 +713,7 @@ mod tests {
                     issue_codes: Vec::new(),
                 },
             ],
+            issues: Vec::new(),
             evidence: Vec::new(),
         };
 
