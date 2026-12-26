@@ -8,9 +8,8 @@ use std::{
 };
 
 use dex_inspector::{
-    diagnose, explain_route,
+    diagnose, explain_route, inspect,
     model::{Finding, FindingSeverity, Report},
-    inspect,
 };
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, Entry, HeaderBar,
@@ -610,7 +609,6 @@ fn explain_destination(state: Rc<RefCell<UiState>>, button: Button) {
         }
     });
 }
-
 
 #[cfg(test)]
 mod tests {
