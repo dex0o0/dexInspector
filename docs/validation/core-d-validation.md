@@ -7,7 +7,7 @@ This document records what is validated today and defines the evidence and envir
 | Environment | Validation level | Recorded status | What this proves |
 |---|---|---|---|
 | Arch Linux on the maintainer's machine | Live host | Passed on 2026-12-26; all seven collectors complete, zero collection issues | Kernel `7.3.11-arch1-2`; service manager `systemd`; two nameservers were read from a regular `/etc/resolv.conf`. No recognized resolver path or stub indicator was present, so `owner_hint` correctly remained `unknown` with confidence `unknown`. DNS ownership collection itself completed successfully; this is not a collection failure. |
-| GitHub Actions `ubuntu-latest` | CI | Passed on implementation commit `8f89768cd01b0f48b7f5f9948d103b0cce0ab0e4` (2026-12-26): core/GUI formatting, core/GUI Clippy, 87 library tests, 12 CLI tests, 5 public API tests, and 1 GTK test all passed. | This is automated CI validation, not a live compatibility test of multiple Ubuntu network-manager configurations. The opt-in privileged namespace job was skipped in the default PR event and has not yet been recorded as a live integration run. |
+| GitHub Actions `ubuntu-latest` | CI | Passed on implementation commit `8f89768cd01b0f48b7f5f9948d103b0cce0ab0e4` (2026-12-26): core/GUI formatting, core/GUI Clippy, 87 library tests, 12 CLI tests, 5 public API tests, and 1 GTK test all passed. | This is automated CI validation, not a compatibility guarantee for every Ubuntu network-manager configuration. The namespace job was skipped in that default PR event; a separate privileged run passed on the maintainer's Arch Linux host. |
 | Fake-platform and parser fixtures | Unit tests | Expanded in this PR | Includes detailed DNS/route/issue provenance rules, family-specific route coverage and issue ownership, unreadable/missing/empty resolver sources, multiple nameservers with search-domain/options parsing, systemd active/inactive/missing states, non-systemd degradation, policy-rule actions and IPv4/IPv6 selectors, and tunnel-style interface/route shapes. These remain model/parser fixtures, not live validation of the corresponding services. |
 | Ubuntu 24.04.5 LTS GitHub Actions runner | Live VM smoke | Passed on 2026-12-26 (all 7 collectors complete; zero collection issues) | Kernel `7.0.0-1020-azure`; service manager `systemd`; `/etc/resolv.conf` links to `/run/systemd/resolve/stub-resolv.conf`; owner hint `systemd-resolved` at high confidence; observed nameserver `127.0.0.53`. This is an additional live systemd distribution/environment beyond the maintainer's Arch host. |
 | Alpine Linux v3.22 container | Non-systemd container smoke | Passed on 2026-12-26 (6 collectors complete; network-services `Unsupported`) | Kernel `7.0.0-1020-azure` (the GitHub runner's shared host kernel); service manager `not_detected`; issue `SERVICE_MANAGER_UNAVAILABLE`; resolver source is a regular `/etc/resolv.conf` with owner hint `unknown`. This proves the explicit no-systemd degradation path inside an Alpine container, not OpenRC service-manager behavior on a real Alpine VM/host. |
@@ -60,11 +60,11 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS on a GitHub-hosted VM (2026-12-26).
 - [ ] Live-test a non-systemd distribution on a real VM/host; Alpine 3.22 container smoke passed but is not counted as a live OpenRC host.
 
-The exact rule prerequisites and limitations are published in [diagnostic-rules.md](diagnostic-rules.md).
+The exact rule prerequisites and limitations are published in [diagnostic-rules.md](../diagnostics/diagnostic-rules.md).
 
 ## Detailed rule catalog
 
-The detailed API currently supports the four rules described in [diagnostic-rules.md](diagnostic-rules.md). The table below summarizes their required evidence and limitations.
+The detailed API currently supports the four rules described in [diagnostic-rules.md](../diagnostics/diagnostic-rules.md). The table below summarizes their required evidence and limitations.
 
 | Rule code | Current observation | Required source coverage | Important limitation |
 |---|---|---|---|
@@ -133,8 +133,9 @@ CI live smoke results (2026-12-26): Ubuntu 24.04.5 LTS VM passed with systemd an
 - [x] Expand service-manager state, resolver target, policy-routing, tunnel-interface, and non-systemd fixtures.
 - [x] Add an opt-in disposable namespace integration test with cleanup and an explicit skip path.
 - [x] Expand missing/unreadable resolver file, empty-file, multi-nameserver, search-domain/options, and deduplication fixtures.
-- [ ] Validate manager-specific resolver arrangements on live hosts/VMs. The opt-in live harness is now available; each manager still needs a host/VM where that arrangement is genuinely active.
+- [ ] Validate remaining manager-specific resolver arrangements on live hosts/VMs. `systemd-resolved` has passed on Ubuntu 24.04.5 LTS; NetworkManager, ConnMan, and openresolv still need hosts/VMs where each arrangement is actually active.
 - [x] Record an actual successful namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
+- [x] Live-test Arch Linux on the maintainer's host (2026-12-26; kernel `7.3.11-arch1-2`): all seven collectors complete, zero collection issues, systemd detected, and DNS ownership conservatively left `unknown` for a regular resolver file without recognized evidence.
 - [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS (GitHub Actions VM, 2026-12-26); all seven collectors complete, zero collection issues, `systemd-resolved` recognized at high confidence.
 - [ ] Live-test at least one non-systemd distribution on a real VM/host. Alpine Linux v3.22 container smoke passed, but it is not a substitute for an OpenRC host.
 - [x] Record the available exact release/kernel, service manager, test date, and results for the Arch live platform run, Ubuntu VM, and Alpine container smoke. The earlier Arch namespace run did not capture its exact release/kernel.
