@@ -69,7 +69,8 @@ fn records_live_platform_and_resolver_behavior() {
 
     if let Ok(expected) = env::var(EXPECT_MANAGER_ENV) {
         assert_eq!(
-            manager, &expected,
+            manager,
+            &expected,
             "unexpected service-manager detection on {}",
             os_release_name()
         );
@@ -86,9 +87,9 @@ fn records_live_platform_and_resolver_behavior() {
                     .iter()
                     .any(|code| code == "SERVICE_MANAGER_UNAVAILABLE"));
             }
-            _ => panic!(
-                "unsupported expected manager '{expected}'; use 'systemd' or 'not_detected'"
-            ),
+            _ => {
+                panic!("unsupported expected manager '{expected}'; use 'systemd' or 'not_detected'")
+            }
         }
     }
 
@@ -96,7 +97,8 @@ fn records_live_platform_and_resolver_behavior() {
     let observed_owner = dns.owner_hint.as_deref().unwrap_or("unknown");
     if let Ok(expected) = env::var(EXPECT_DNS_OWNER_ENV) {
         assert_eq!(
-            observed_owner, expected,
+            observed_owner,
+            expected,
             "resolver owner mismatch for {} (symlink target: {:?}, resolved target: {:?})",
             os_release_name(),
             dns.symlink_target,
