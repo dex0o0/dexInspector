@@ -15,7 +15,8 @@
     <a href="#quick-start">Quick start</a> ·
     <a href="#rust-library">Rust library</a> ·
     <a href="#releases">Releases</a> ·
-    <a href="docs/core-d-validation.md">Core D validation plan</a>
+    <a href="docs/core-d-validation.md">Core D validation plan</a> ·
+    <a href="docs/diagnostic-rules.md">Diagnostic rule catalog</a>
   </p>
 </div>
 
@@ -23,7 +24,7 @@
 
 > **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
 
-**Development status:** Core A, B, and C are implemented on `master`. Core D implementation has started with an additive, offline detailed-finding API for `DNS001`. It adds explicit confidence and field-level report references tied to snapshot provenance; broader rule coverage and platform validation remain in progress. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), and [Core D validation plan](docs/core-d-validation.md).
+**Development status:** Core A, B, and C are implemented on `master`. Core D now includes a detailed, offline snapshot-diagnostics API for DNS, IPv4/IPv6 route absence, and collection quality. Findings carry explicit confidence and validated field-to-evidence references; request scope is retained so filtered or legacy snapshots cannot trigger host-wide route-absence claims. Cross-distribution live validation remains open. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), [diagnostic rule catalog](docs/diagnostic-rules.md), and [Core D validation plan](docs/core-d-validation.md).
 
 DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can ask the kernel which route it would use for a destination and run conservative, evidence-based checks against the collected snapshot — without adding routes, changing DNS, or touching firewall rules.
 
@@ -41,7 +42,7 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **Route explanation** | Kernel-backed IPv4/IPv6 lookups with optional source address, UID, firewall mark, input interface, and output interface selectors. |
 | **Diagnostics** | Conservative observations for empty observed nameserver lists, global addresses without an observed default route, and incomplete snapshots. Findings are not connectivity tests or automatic repair instructions. |
 
-The legacy diagnostics baseline uses stable codes `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. The first Core D slice adds `diagnose_snapshot_detailed(&Snapshot)`, which emits a structured `DNS001` only when the resolver source was read and its provenance is present. It separates confidence from severity and includes field paths and observed values linked to the snapshot's evidence ID. Other detailed rules remain gated: route absence cannot be asserted safely until the snapshot also records whether collection was interface-filtered.
+The detailed `diagnose_snapshot_detailed(&Snapshot)` API now covers `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. It separates confidence from severity, includes field paths and observed values, and validates each reference against evidence in the same snapshot. Route-absence findings require known, unfiltered request scope and complete coverage for the relevant address family. See the [rule catalog](docs/diagnostic-rules.md) for prerequisites, exclusions, and confidence semantics.
 
 ### One core, three ways to use it
 
@@ -176,7 +177,7 @@ The repository source also exposes the interactive inspection engine:
 - <code>Inspector::run(InspectionRequest)</code> executes selected collectors and returns a versioned <code>InspectionResult</code>, including partial outcomes.
 - <code>Inspector::run_with_observer(...)</code> emits typed lifecycle and issue events; a shared <code>CancellationToken</code> lets the caller cancel an active run.
 - <code>InspectionRequest</code> controls collector selection, interface filtering, per-collector and per-command deadlines, command-output limits, and optional sources.
-- <code>Snapshot</code> retains the legacy <code>Report</code>, per-collector states, structured collection issues, and evidence provenance.
+- <code>Snapshot</code> retains the legacy <code>Report</code>, per-collector states, structured collection issues, evidence provenance, and optional request scope. Missing scope on an older imported snapshot remains unknown rather than being interpreted as unfiltered.
 
 The interactive core also compares validated snapshots offline. A source is compared only when its collector completed in both snapshots; incomplete coverage is reported separately rather than converted into false removals. Route queries accept typed selectors and still use a fixed argument allowlist.
 
@@ -240,7 +241,7 @@ cargo test --manifest-path gui/Cargo.toml --all-targets
 ## Project status
 
 - **Core A–C:** implemented on `master`; typed contracts, seven collectors, bounded Linux execution, cancellation, partial snapshots, selector-aware route queries, offline snapshot comparison, and offline snapshot diagnosis are available in the repository source.
-- **Core D:** implementation started. The first detailed API covers the resolver observation `DNS001`; remaining rules, request-scope provenance, broader fixture coverage, and cross-environment validation are still in progress.
+- **Core D:** detailed findings now cover all four legacy rule codes with confidence and validated evidence references. Request scope and individual collection-issue provenance are retained. Additional distribution/service-manager fixtures, isolated namespace integration, and cross-distribution live validation remain open.
 - **Live platform validation:** the maintainer has run the full seven-collector inspection on Arch Linux. This is one real-host validation, not a claim of broad distribution support.
 - **CI:** GitHub Actions checks formatting, Clippy, and tests for the core and GTK4 packages on `ubuntu-latest`; this is not a substitute for live validation on multiple distributions or a non-systemd host.
 - **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented; substantial UI/UX redesign remains deferred until Core A–D exit gates are accepted.
