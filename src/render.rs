@@ -117,6 +117,7 @@ fn print_network_services(services: &NetworkServices) {
         services.service_manager
     );
     print_service_group("network managers", &services.network_managers);
+    print_service_group("routing helpers", &services.routing_helpers);
     print_service_group("resolver services", &services.resolver_services);
 }
 
