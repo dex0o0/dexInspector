@@ -387,14 +387,26 @@ fn diagnose_missing_default_route(snapshot: &Snapshot, family: &str) -> Option<D
 }
 
 fn diagnose_collection_quality(snapshot: &Snapshot) -> Option<DetailedFinding> {
-    if snapshot.issues.is_empty() {
+    // This is a valid DNS observation, not a collection-quality failure.
+    // DNS001 represents it directly and the legacy diagnostics API has always
+    // excluded it from the incomplete-inspection warning.
+    let quality_issues: Vec<_> = snapshot
+        .issues
+        .iter()
+        .enumerate()
+        .filter(|(_, issue)| {
+            !(issue.code == "DNS_NAMESERVERS_EMPTY"
+                && issue.collector == Some(CollectorId::DnsConfiguration))
+        })
+        .collect();
+    if quality_issues.is_empty() {
         return None;
     }
 
-    let mut evidence = Vec::with_capacity(snapshot.issues.len());
-    for (index, issue) in snapshot.issues.iter().enumerate() {
+    let mut evidence = Vec::with_capacity(quality_issues.len());
+    for (index, issue) in &quality_issues {
         let collector = issue.collector?;
-        let provenance = issue_evidence(snapshot, issue, index)?;
+        let provenance = issue_evidence(snapshot, issue, *index)?;
         evidence.push(evidence_ref(
             provenance,
             collector,
@@ -408,10 +420,9 @@ fn diagnose_collection_quality(snapshot: &Snapshot) -> Option<DetailedFinding> {
         ));
     }
 
-    let warning_count = snapshot
-        .issues
+    let warning_count = quality_issues
         .iter()
-        .filter(|issue| issue.severity != CollectionIssueSeverity::Info)
+        .filter(|(_, issue)| issue.severity != CollectionIssueSeverity::Info)
         .count();
     let severity = if warning_count > 0 {
         FindingSeverity::Warning
@@ -426,8 +437,8 @@ fn diagnose_collection_quality(snapshot: &Snapshot) -> Option<DetailedFinding> {
         confidence: FindingConfidence::High,
         title: "Some inspection data may be incomplete".into(),
         summary: format!(
-            "{} structured collection issue(s) were reported while collecting the snapshot.",
-            snapshot.issues.len()
+            "{} structured collection-quality issue(s) were reported while collecting the snapshot.",
+            quality_issues.len()
         ),
         evidence,
         recommendation: "Review the linked collection issues. Findings that depend on unavailable or partially read sources may be incomplete; do not install or enable anything automatically just to silence an inspection warning.".into(),
@@ -876,6 +887,7 @@ mod tests {
                 && reference.observed_value.contains("DNS_NAMESERVERS_EMPTY")
         }));
         dns_finding.validate_against(&snapshot).unwrap();
+        assert!(find_by_code(&findings, "INSPECT001").is_none());
     }
 
     #[test]
@@ -1070,6 +1082,31 @@ mod tests {
         let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
         assert!(find_by_code(&findings, "ROUTE001-IPV6").is_some());
         assert!(find_by_code(&findings, "ROUTE001-IPV4").is_none());
+    }
+
+    #[test]
+    fn dns_empty_nameserver_observation_is_not_repeated_as_inspection_failure() {
+        let mut snapshot = fixture_snapshot();
+        snapshot.report.dns.nameservers.clear();
+        let dns = snapshot
+            .collectors
+            .iter_mut()
+            .find(|result| result.collector == CollectorId::DnsConfiguration)
+            .unwrap();
+        dns.state = CollectorState::Partial;
+        dns.items_collected = Some(0);
+        dns.issue_codes = vec!["DNS_NAMESERVERS_EMPTY".into()];
+        add_collection_issue(
+            &mut snapshot,
+            CollectorId::DnsConfiguration,
+            "DNS_NAMESERVERS_EMPTY",
+            CollectionIssueSeverity::Warning,
+            "no nameserver entries were found",
+        );
+
+        let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
+        assert!(find_by_code(&findings, "DNS001").is_some());
+        assert!(find_by_code(&findings, "INSPECT001").is_none());
     }
 
     #[test]
