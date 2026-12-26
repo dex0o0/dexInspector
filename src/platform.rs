@@ -147,7 +147,6 @@ const fn family_flag(family: AddressFamily) -> &'static str {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommandOutput {
     pub stdout: String,
-    pub stderr: String,
 }
 
 /// Errors preserve the distinction needed for useful partial-collection reports.
@@ -362,6 +361,12 @@ fn run_bounded_command(
     cancellation: &CancellationToken,
 ) -> Result<CommandOutput, PlatformError> {
     let (program, args) = request.argv();
+    if cancellation.is_cancelled() {
+        return Err(PlatformError::Cancelled {
+            program: program.to_owned(),
+        });
+    }
+
     let mut child = Command::new(program)
         .args(&args)
         .stdin(Stdio::null())
@@ -462,7 +467,7 @@ fn run_bounded_command(
         });
     }
 
-    Ok(CommandOutput { stdout, stderr })
+    Ok(CommandOutput { stdout })
 }
 
 #[cfg(test)]
