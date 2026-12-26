@@ -951,7 +951,7 @@ mod tests {
 
     #[test]
     fn inactive_network_manager_unit_is_not_misreported_as_missing() {
-        let mut fake = FakePlatform::fixture();
+        let fake = FakePlatform::fixture();
         fake.commands.lock().unwrap().insert(
             "service:NetworkManager.service".into(),
             Ok("LoadState=loaded\nActiveState=inactive\nSubState=dead\n".into()),
