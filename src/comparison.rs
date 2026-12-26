@@ -668,7 +668,7 @@ mod tests {
 
         let comparison = compare_snapshots(&before, &after).unwrap();
         let encoded = serde_json::to_string(&comparison).unwrap();
-        let decoded = serde_json::from_str(&encoded).unwrap();
+        let decoded: super::SnapshotComparison = serde_json::from_str(&encoded).unwrap();
 
         assert_eq!(decoded, comparison);
     }
