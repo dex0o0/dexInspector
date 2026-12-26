@@ -94,7 +94,7 @@ A source may be unavailable or partially readable. Such cases are represented as
 8. The initial GUI is also read-only and has no network-configuration controls.
 9. The diagnostics engine is a pure function over a supplied report; it performs no refresh, probing, privilege escalation, or writes.
 10. Future mutation features must be isolated from discovery and diagnostics and designed with dry-run, explicit apply, state backup, verification, and rollback.
-10. NetworkManager, systemd-networkd, firewalld/nftables, VPN clients, and third-party routing managers must be considered before any future rule-management feature is enabled.
+11. NetworkManager, systemd-networkd, firewalld/nftables, VPN clients, and third-party routing managers must be considered before any future rule-management feature is enabled.
 
 ## Current quality coverage
 
