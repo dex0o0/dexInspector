@@ -8,7 +8,8 @@ use dex_inspector::{
     explain_route_query, inspect,
     model::{Finding, Report, RouteLookup},
     DetailedFinding, DetailedFindingValidationError, FindingCategory, FindingConfidence,
-    FindingEvidenceRef, Inspector, SnapshotComparison, SnapshotComparisonError, SnapshotScope,
+    FindingEvidenceRef, Inspector, SnapshotComparison, SnapshotComparisonError,
+    SnapshotComparisonOmissionReason, SnapshotScope,
 };
 use std::net::IpAddr;
 
@@ -65,4 +66,7 @@ fn exposes_detailed_snapshot_diagnostics_api() {
 
     let scope = SnapshotScope::default();
     assert!(scope.is_unfiltered());
+
+    let _: Option<SnapshotComparisonOmissionReason> =
+        Some(SnapshotComparisonOmissionReason::RequestScopeUnknown);
 }
