@@ -58,7 +58,7 @@ Install the crates.io release with Cargo:
 cargo install dex-inspector --version 0.1.0 --locked
 ```
 
-The package installs the CLI. The GTK4 desktop executable is distributed separately through GitHub Releases.
+The published `0.1.0` CLI is the stable crates.io install. The GTK4 desktop executable is distributed separately through GitHub Releases. The new `diagnose` command and library analyzer in this pull request are not included in the already-published `0.1.0` package; they will ship in a subsequent crate release.
 
 ### Requirements
 
@@ -161,8 +161,9 @@ The public API currently includes:
 
 - <code>dex_inspector::inspect(Option<&str>)</code> for a structured network snapshot.
 - <code>dex_inspector::explain_route(IpAddr)</code> for a destination route lookup.
-- <code>dex_inspector::diagnose(&Report)</code> for conservative findings derived from an existing snapshot.
-- Public report, lookup, and finding models under <code>dex_inspector::model</code>.
+- <code>dex_inspector::inspect(Option<&str>)</code> and <code>dex_inspector::explain_route(IpAddr)</code> are available in the published <code>0.1.0</code> release.
+- <code>dex_inspector::diagnose(&Report)</code> and structured finding models are being added in this development cycle; they are not part of the published <code>0.1.0</code> package yet.
+- Public report, lookup, and finding models are exposed under <code>dex_inspector::model</code> in the development branch.
 
 The library is read-only and has no terminal UI or GTK dependency. It is designed for other Rust applications to consume the report and finding models directly.
 
@@ -226,7 +227,7 @@ cargo test --manifest-path gui/Cargo.toml --all-targets
 - **GTK4 desktop app:** initial read-only frontend implemented; real-device validation and UI refinement continue.
 - **Tagged binary releases:** v0.1.0 published for Linux x86_64.
 - **Rust library:** v0.1.0 published on crates.io; API documentation is linked from docs.rs.
-- **Read-only diagnostics:** initial rule-based analyzer and CLI command implemented; rule coverage and GUI integration remain in progress.
+- **Read-only diagnostics:** initial rule-based analyzer and CLI command are under review; they will be included in a future crate/binary release, not the published v0.1.0 assets.
 - **Network controller:** planned as a separate, explicitly opt-in layer; no network changes are currently supported.
 
 See the [roadmap](ROADMAP.md) for upcoming work and [architecture notes](docs/architecture.md) for implementation boundaries.
