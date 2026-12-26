@@ -1,14 +1,35 @@
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    pub json: bool,
-    pub interface: Option<String>,
-    pub help: bool,
+use std::net::IpAddr;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum CliCommand {
+    Inspect {
+        json: bool,
+        interface: Option<String>,
+    },
+    RouteExplain {
+        destination: IpAddr,
+        json: bool,
+    },
+    Help,
 }
 
-pub fn parse(args: &[String]) -> Result<Options, String> {
-    let mut options = Options::default();
-    let mut index = 0;
+pub fn parse(args: &[String]) -> Result<CliCommand, String> {
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        return Ok(CliCommand::Help);
+    }
+
+    if args.first().is_some_and(|arg| arg == "route") {
+        return parse_route_command(args);
+    }
+
+    parse_inspect_command(args)
+}
+
+fn parse_inspect_command(args: &[String]) -> Result<CliCommand, String> {
+    let mut json = false;
+    let mut interface = None;
     let mut inspect_seen = false;
+    let mut index = 0;
 
     while index < args.len() {
         let arg = &args[index];
@@ -20,7 +41,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 }
                 inspect_seen = true;
             }
-            "--json" | "-j" => options.json = true,
+            "--json" | "-j" => json = true,
             "--interface" | "-i" => {
                 index += 1;
                 let value = args
@@ -29,15 +50,14 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 if value.trim().is_empty() || value.starts_with('-') {
                     return Err(format!("{arg} requires a non-empty interface name"));
                 }
-                options.interface = Some(value.clone());
+                interface = Some(value.clone());
             }
-            "--help" | "-h" => options.help = true,
             value if value.starts_with("--interface=") => {
                 let name = value.trim_start_matches("--interface=");
                 if name.trim().is_empty() {
                     return Err("--interface requires a non-empty interface name".into());
                 }
-                options.interface = Some(name.to_owned());
+                interface = Some(name.to_owned());
             }
             value if value.starts_with('-') => {
                 return Err(format!("unknown option: {value}"));
@@ -48,29 +68,68 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         index += 1;
     }
 
-    Ok(options)
+    Ok(CliCommand::Inspect { json, interface })
+}
+
+fn parse_route_command(args: &[String]) -> Result<CliCommand, String> {
+    if args.get(1).map(String::as_str) != Some("explain") {
+        return Err("usage: dex-inspector route explain <IP-ADDRESS> [--json]".into());
+    }
+
+    let value = args
+        .get(2)
+        .ok_or_else(|| "route explain requires an IP destination".to_owned())?;
+    let destination = value
+        .parse::<IpAddr>()
+        .map_err(|_| format!("'{value}' is not a valid IPv4 or IPv6 address"))?;
+
+    let mut json = false;
+    for argument in args.iter().skip(3) {
+        match argument.as_str() {
+            "--json" | "-j" => json = true,
+            value => return Err(format!("unknown route explain argument: {value}")),
+        }
+    }
+
+    Ok(CliCommand::RouteExplain { destination, json })
 }
 
 pub fn help_text() -> &'static str {
     concat!(
         "DexInspector — read-only Linux network inspection\n\n",
         "USAGE:\n",
-        "    dex-inspector [inspect] [OPTIONS]\n\n",
-        "OPTIONS:\n",
+        "    dex-inspector [inspect] [OPTIONS]\n",
+        "    dex-inspector route explain <IP-ADDRESS> [--json]\n\n",
+        "INSPECT OPTIONS:\n",
         "    -i, --interface NAME   Show one interface and its routes\n",
         "    -j, --json             Print the versioned JSON report\n",
         "    -h, --help             Print this help text\n",
         "    -V, --version          Print the application version\n\n",
-        "The inspect command is the default. This release never changes network state.\n"
+        "ROUTE COMMANDS:\n",
+        "    route explain ADDRESS  Ask the kernel which route it would use\n",
+        "                           for a destination-only lookup\n\n",
+        "All commands are read-only and do not change network state.\n"
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, Options};
+    use super::{parse, CliCommand};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn defaults_to_full_inspection() {
+        assert_eq!(
+            parse(&args(&[])).unwrap(),
+            CliCommand::Inspect {
+                json: false,
+                interface: None,
+            }
+        );
     }
 
     #[test]
@@ -78,10 +137,9 @@ mod tests {
         let parsed = parse(&args(&["inspect", "--json", "--interface", "wlan0"])).unwrap();
         assert_eq!(
             parsed,
-            Options {
+            CliCommand::Inspect {
                 json: true,
                 interface: Some("wlan0".into()),
-                help: false,
             }
         );
     }
@@ -89,12 +147,45 @@ mod tests {
     #[test]
     fn accepts_interface_equals_form() {
         let parsed = parse(&args(&["--interface=enp4s0"])).unwrap();
-        assert_eq!(parsed.interface.as_deref(), Some("enp4s0"));
+        assert_eq!(
+            parsed,
+            CliCommand::Inspect {
+                json: false,
+                interface: Some("enp4s0".into()),
+            }
+        );
     }
 
     #[test]
     fn rejects_missing_interface_value() {
         assert!(parse(&args(&["--interface"])).is_err());
+    }
+
+    #[test]
+    fn parses_ipv4_route_explanation() {
+        assert_eq!(
+            parse(&args(&["route", "explain", "8.8.8.8", "--json"])).unwrap(),
+            CliCommand::RouteExplain {
+                destination: IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)),
+                json: true,
+            }
+        );
+    }
+
+    #[test]
+    fn parses_ipv6_route_explanation() {
+        assert_eq!(
+            parse(&args(&["route", "explain", "2001:4860:4860::8888"])).unwrap(),
+            CliCommand::RouteExplain {
+                destination: IpAddr::V6("2001:4860:4860::8888".parse::<Ipv6Addr>().unwrap()),
+                json: false,
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_non_ip_route_destinations() {
+        assert!(parse(&args(&["route", "explain", "example.com"])).is_err());
     }
 
     #[test]

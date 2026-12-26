@@ -6,6 +6,7 @@ pub struct Report {
     pub generated_at_unix: u64,
     pub interfaces: Vec<NetworkInterface>,
     pub routes: Vec<Route>,
+    pub policy_rules: Vec<PolicyRule>,
     pub dns: DnsConfig,
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -41,6 +42,39 @@ pub struct Route {
     pub table: Option<String>,
     pub metric: Option<u64>,
     pub route_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PolicyRule {
+    pub family: String,
+    pub priority: Option<u32>,
+    pub source: Option<String>,
+    pub destination: Option<String>,
+    pub fwmark: Option<String>,
+    pub fwmask: Option<String>,
+    pub input_interface: Option<String>,
+    pub output_interface: Option<String>,
+    pub uid_start: Option<u32>,
+    pub uid_end: Option<u32>,
+    pub ip_protocol: Option<String>,
+    pub table: Option<String>,
+    pub action: Option<String>,
+    pub goto: Option<u32>,
+    pub suppress_prefixlen: Option<u32>,
+    pub protocol: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RouteLookup {
+    pub schema_version: u32,
+    pub queried_destination: String,
+    pub resolved_destination: Option<String>,
+    pub gateway: Option<String>,
+    pub device: Option<String>,
+    pub preferred_source: Option<String>,
+    pub table: Option<String>,
+    pub route_type: Option<String>,
+    pub uid: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize)]

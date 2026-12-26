@@ -1,4 +1,4 @@
-use crate::model::{DiagnosticSeverity, Report};
+use crate::model::{DiagnosticSeverity, PolicyRule, Report, RouteLookup};
 
 pub fn print_report(report: &Report) {
     println!("DexInspector — Linux network report");
@@ -76,6 +76,14 @@ pub fn print_report(report: &Report) {
         );
     }
 
+    println!("\nPOLICY RULES ({})", report.policy_rules.len());
+    if report.policy_rules.is_empty() {
+        println!("  no policy rules reported");
+    }
+    for rule in &report.policy_rules {
+        println!("  {}", format_policy_rule(rule));
+    }
+
     println!("\nDNS ({})", report.dns.source);
     print_values("nameservers", &report.dns.nameservers);
     print_values("search domains", &report.dns.search_domains);
@@ -97,6 +105,92 @@ pub fn print_report(report: &Report) {
     println!("\nRead-only inspection: no network settings were changed.");
 }
 
+pub fn print_route_explanation(result: &RouteLookup) {
+    println!("DexInspector — route lookup");
+    println!("Destination: {}", result.queried_destination);
+
+    if let Some(destination) = &result.resolved_destination {
+        println!("  resolved destination: {destination}");
+    }
+    if let Some(device) = &result.device {
+        println!("  device: {device}");
+    }
+    if let Some(gateway) = &result.gateway {
+        println!("  gateway: {gateway}");
+    }
+    if let Some(source) = &result.preferred_source {
+        println!("  preferred source: {source}");
+    }
+    if let Some(table) = &result.table {
+        println!("  table: {table}");
+    }
+    if let Some(route_type) = &result.route_type {
+        println!("  route type: {route_type}");
+    }
+    if let Some(uid) = result.uid {
+        println!("  lookup UID: {uid}");
+    }
+
+    println!("\nThis is the kernel's result for a destination-only route lookup.");
+    println!("Read-only inspection: no network settings were changed.");
+}
+
+fn format_policy_rule(rule: &PolicyRule) -> String {
+    let mut details = Vec::new();
+
+    if let Some(source) = &rule.source {
+        details.push(format!("from {source}"));
+    }
+    if let Some(destination) = &rule.destination {
+        details.push(format!("to {destination}"));
+    }
+    if let Some(mark) = &rule.fwmark {
+        let mark = match &rule.fwmask {
+            Some(mask) => format!("{mark}/{mask}"),
+            None => mark.clone(),
+        };
+        details.push(format!("fwmark {mark}"));
+    }
+    if let Some(interface) = &rule.input_interface {
+        details.push(format!("iif {interface}"));
+    }
+    if let Some(interface) = &rule.output_interface {
+        details.push(format!("oif {interface}"));
+    }
+    if let (Some(start), Some(end)) = (rule.uid_start, rule.uid_end) {
+        details.push(format!("uidrange {start}-{end}"));
+    }
+    if let Some(protocol) = &rule.ip_protocol {
+        details.push(format!("ipproto {protocol}"));
+    }
+    if let Some(table) = &rule.table {
+        details.push(format!("lookup {table}"));
+    }
+    if let Some(action) = &rule.action {
+        details.push(format!("action {action}"));
+    }
+    if let Some(target) = rule.goto {
+        details.push(format!("goto {target}"));
+    }
+    if let Some(prefixlen) = rule.suppress_prefixlen {
+        details.push(format!("suppress-prefixlen {prefixlen}"));
+    }
+    if let Some(protocol) = &rule.protocol {
+        details.push(format!("protocol {protocol}"));
+    }
+
+    if details.is_empty() {
+        details.push("no selectors or action fields reported".into());
+    }
+
+    format!(
+        "{} priority {}: {}",
+        rule.family,
+        display_option(rule.priority),
+        details.join(" ")
+    )
+}
+
 fn print_values(label: &str, values: &[String]) {
     if values.is_empty() {
         println!("  {label}: none reported");
@@ -109,4 +203,38 @@ fn display_option<T: ToString>(value: Option<T>) -> String {
     value
         .map(|value| value.to_string())
         .unwrap_or_else(|| "unknown".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_policy_rule;
+    use crate::model::PolicyRule;
+
+    #[test]
+    fn formats_policy_rule_with_lookup_selectors() {
+        let rule = PolicyRule {
+            family: "ipv4".into(),
+            priority: Some(100),
+            source: Some("192.0.2.0/24".into()),
+            destination: None,
+            fwmark: Some("7".into()),
+            fwmask: Some("255".into()),
+            input_interface: Some("eth0".into()),
+            output_interface: None,
+            uid_start: Some(1000),
+            uid_end: Some(1099),
+            ip_protocol: Some("tcp".into()),
+            table: Some("100".into()),
+            action: None,
+            goto: None,
+            suppress_prefixlen: None,
+            protocol: None,
+        };
+
+        let rendered = format_policy_rule(&rule);
+        assert!(rendered.contains("priority 100"));
+        assert!(rendered.contains("from 192.0.2.0/24"));
+        assert!(rendered.contains("fwmark 7/255"));
+        assert!(rendered.contains("lookup 100"));
+    }
 }
