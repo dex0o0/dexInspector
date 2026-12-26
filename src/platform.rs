@@ -332,7 +332,15 @@ impl Platform for LinuxPlatform {
     fn read_link(&self, path: &str) -> Result<Option<PathBuf>, PlatformError> {
         match fs::read_link(path) {
             Ok(value) => Ok(Some(value)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::InvalidInput
+                ) =>
+            {
+                // A missing path or an existing non-symlink is not an I/O failure.
+                Ok(None)
+            }
             Err(error) => Err(io_error("read symlink", path, error)),
         }
     }
@@ -532,8 +540,23 @@ fn run_bounded_command(
 
 #[cfg(test)]
 mod tests {
-    use super::{AddressFamily, PlatformCommand, ServiceUnit};
+    use super::{AddressFamily, LinuxPlatform, Platform, PlatformCommand, ServiceUnit};
+    use std::fs;
     use std::net::IpAddr;
+    use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_path(label: &str) -> PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "dex-inspector-{label}-{}-{nonce}",
+            std::process::id()
+        ))
+    }
 
     #[test]
     fn typed_commands_map_to_fixed_program_and_arguments() {
@@ -594,5 +617,30 @@ mod tests {
         .unwrap_err();
 
         assert!(matches!(error, PlatformError::Cancelled { .. }));
+    }
+
+    #[test]
+    fn read_link_treats_regular_files_as_non_symlinks() {
+        let path = unique_temp_path("resolver-file");
+        fs::write(&path, "nameserver 192.0.2.1\\n").unwrap();
+
+        let result = LinuxPlatform.read_link(path.to_str().unwrap()).unwrap();
+
+        assert_eq!(result, None);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn read_link_preserves_symlink_targets() {
+        let target = unique_temp_path("resolver-target");
+        let link = unique_temp_path("resolver-link");
+        fs::write(&target, "nameserver 192.0.2.1\\n").unwrap();
+        symlink(&target, &link).unwrap();
+
+        let result = LinuxPlatform.read_link(link.to_str().unwrap()).unwrap();
+
+        assert_eq!(result, Some(target.clone()));
+        fs::remove_file(link).unwrap();
+        fs::remove_file(target).unwrap();
     }
 }
