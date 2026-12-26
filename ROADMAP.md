@@ -71,6 +71,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 - [x] Keep confidence separate from severity and validate evidence IDs, collector ownership, field paths, and observed values against the supplied snapshot.
 - [x] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, failed, cancelled, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
 - [x] Preserve request scope in snapshots; unknown and interface-filtered scopes suppress host-wide route-absence findings.
+- [x] Make snapshot comparison scope-aware: interface/address/route changes are compared only when both known request scopes match; otherwise an explicit omission reason is returned.
 - [x] Record the collector identity as the subject of newly generated collector evidence records while retaining compatibility with older snapshots that omit the subject.
 - [x] Add an individual evidence record for each structured collection issue.
 - [x] Add fixtures for service-manager active/inactive/missing states, known resolver manager targets, full policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
