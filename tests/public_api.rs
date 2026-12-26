@@ -5,9 +5,10 @@ use dex_inspector::{
         RouteQueryValidationError, Snapshot,
     },
     compare_snapshots, diagnose, diagnose_snapshot, diagnose_snapshot_detailed, explain_route,
-    explain_route_query, inspect, DetailedFinding, FindingConfidence, FindingEvidenceRef,
+    explain_route_query, inspect,
     model::{Finding, Report, RouteLookup},
-    Inspector, SnapshotComparison, SnapshotComparisonError,
+    DetailedFinding, FindingConfidence, FindingEvidenceRef, Inspector, SnapshotComparison,
+    SnapshotComparisonError,
 };
 use std::net::IpAddr;
 
@@ -52,7 +53,9 @@ fn exposes_core_c_route_query_and_offline_snapshot_apis() {
 
 #[test]
 fn exposes_detailed_snapshot_diagnostics_api() {
-    let _: fn(&Snapshot) -> Result<Vec<DetailedFinding>, dex_inspector::api::SnapshotValidationError> =
+    let _: fn(
+        &Snapshot,
+    ) -> Result<Vec<DetailedFinding>, dex_inspector::api::SnapshotValidationError> =
         diagnose_snapshot_detailed;
 
     let _: Option<FindingConfidence> = None;
