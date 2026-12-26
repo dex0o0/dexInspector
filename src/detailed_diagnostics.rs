@@ -69,6 +69,7 @@ pub enum DetailedFindingValidationError {
     EmptyEvidenceFieldPath,
     DanglingEvidenceReference(String),
     EvidenceCollectorMismatch(String),
+    EvidenceValueMismatch(String),
 }
 
 impl fmt::Display for DetailedFindingValidationError {
@@ -87,6 +88,10 @@ impl fmt::Display for DetailedFindingValidationError {
             Self::EvidenceCollectorMismatch(id) => write!(
                 formatter,
                 "detailed finding evidence '{id}' does not belong to its declared collector"
+            ),
+            Self::EvidenceValueMismatch(path) => write!(
+                formatter,
+                "detailed finding value does not match snapshot field '{path}'"
             ),
         }
     }
@@ -130,6 +135,12 @@ impl DetailedFinding {
             if !evidence_belongs_to_collector(item, reference.collector) {
                 return Err(DetailedFindingValidationError::EvidenceCollectorMismatch(
                     reference.evidence_id.clone(),
+                ));
+            }
+
+            if !evidence_value_matches(snapshot, reference) {
+                return Err(DetailedFindingValidationError::EvidenceValueMismatch(
+                    reference.field_path.clone(),
                 ));
             }
         }
@@ -330,8 +341,8 @@ fn diagnose_missing_default_route(
     evidence.push(evidence_ref(
         route_evidence,
         CollectorId::Routes,
-        "report.routes",
-        &format!("no {label} default route observed across {route_count} collected {label} route(s)"),
+        &format!("report.routes[family={family}].default_route"),
+        "absent",
     ));
 
     Some(DetailedFinding {
@@ -489,6 +500,82 @@ fn evidence_ref(
         field_path: field_path.into(),
         observed_value: observed_value.into(),
     }
+}
+
+fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -> bool {
+    let path = reference.field_path.as_str();
+
+    if path == "report.dns.source" {
+        return snapshot.report.dns.source == reference.observed_value;
+    }
+
+    if path == "report.dns.nameservers" {
+        return serde_json::to_string(&snapshot.report.dns.nameservers)
+            .is_ok_and(|value| value == reference.observed_value);
+    }
+
+    if let Some(rest) = path.strip_prefix("report.interfaces[") {
+        let Some((interface_index, rest)) = rest.split_once("].addresses[") else {
+            return false;
+        };
+        let Some((address_index, suffix)) = rest.split_once(']') else {
+            return false;
+        };
+        if !suffix.is_empty() {
+            return false;
+        }
+        let (Ok(interface_index), Ok(address_index)) =
+            (interface_index.parse::<usize>(), address_index.parse::<usize>())
+        else {
+            return false;
+        };
+        let Some(interface) = snapshot.report.interfaces.get(interface_index) else {
+            return false;
+        };
+        let Some(address) = interface.addresses.get(address_index) else {
+            return false;
+        };
+        return format!(
+            "{}: {}/{} ({})",
+            interface.name,
+            address.local,
+            address.prefix_len,
+            address.scope.as_deref().unwrap_or("unknown")
+        ) == reference.observed_value;
+    }
+
+    if let Some(family) = path
+        .strip_prefix("report.routes[family=")
+        .and_then(|value| value.strip_suffix("].default_route"))
+    {
+        return reference.observed_value == "absent"
+            && snapshot
+                .scope
+                .as_ref()
+                .is_some_and(|scope| scope.is_unfiltered())
+            && route_family_coverage_is_complete(snapshot, family)
+            && !snapshot.report.routes.iter().any(|route| {
+                route.family == family && is_default_route_destination(family, &route.destination)
+            });
+    }
+
+    if let Some(index) = path
+        .strip_prefix("issues[")
+        .and_then(|value| value.strip_suffix(']'))
+        .and_then(|value| value.parse::<usize>().ok())
+    {
+        let Some(issue) = snapshot.issues.get(index) else {
+            return false;
+        };
+        return format!(
+            "{} ({}): {}",
+            issue.code,
+            issue_severity_label(issue.severity),
+            issue.message
+        ) == reference.observed_value;
+    }
+
+    false
 }
 
 fn evidence_belongs_to_collector(evidence: &Evidence, collector: CollectorId) -> bool {
