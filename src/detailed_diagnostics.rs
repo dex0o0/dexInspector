@@ -655,7 +655,7 @@ fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -
             issue.code,
             issue_severity_label(issue.severity),
             issue.message
-        ) == reference.observed_value;
+        ) == reference.observed_value
     }
 
     false
