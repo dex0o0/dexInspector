@@ -100,6 +100,7 @@ pub struct SystemdUnitStatus {
 pub struct NetworkServices {
     pub service_manager: String,
     pub network_managers: Vec<SystemdUnitStatus>,
+    pub routing_helpers: Vec<SystemdUnitStatus>,
     pub resolver_services: Vec<SystemdUnitStatus>,
 }
 
