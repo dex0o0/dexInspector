@@ -761,6 +761,76 @@ mod tests {
     }
 
     #[test]
+    fn non_systemd_platform_reports_service_discovery_as_unsupported() {
+        let mut fake = FakePlatform::fixture();
+        fake.existing_paths.clear();
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::NetworkServices].into_iter().collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.outcome, InspectionOutcome::Partial);
+        assert_eq!(
+            result.snapshot.collectors[0].state,
+            CollectorState::Unsupported
+        );
+        assert_eq!(
+            result.snapshot.report.network_services.service_manager,
+            "not_detected"
+        );
+        assert_eq!(
+            result.snapshot.issues[0].code,
+            "SERVICE_MANAGER_UNAVAILABLE"
+        );
+        assert!(result.snapshot.evidence.iter().any(|item| {
+            item.source == crate::api::EvidenceSource::CollectionIssue
+                && item.subject.as_deref()
+                    == Some("network_services:SERVICE_MANAGER_UNAVAILABLE")
+        }));
+    }
+
+    #[test]
+    fn inactive_network_manager_unit_is_not_misreported_as_missing() {
+        let mut fake = FakePlatform::fixture();
+        fake.commands.lock().unwrap().insert(
+            "service:NetworkManager.service".into(),
+            Ok("LoadState=loaded\\nActiveState=inactive\\nSubState=dead\\n".into()),
+        );
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::NetworkServices].into_iter().collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        let manager = result
+            .snapshot
+            .report
+            .network_services
+            .network_managers
+            .iter()
+            .find(|unit| unit.unit == "NetworkManager.service")
+            .unwrap();
+        assert_eq!(manager.load_state.as_deref(), Some("loaded"));
+        assert_eq!(manager.active_state.as_deref(), Some("inactive"));
+        assert_eq!(manager.sub_state.as_deref(), Some("dead"));
+    }
+
+    #[test]
     fn disabled_optional_service_source_is_skipped_without_partial_outcome() {
         let inspector = Inspector {
             platform: Arc::new(FakePlatform::fixture()),
