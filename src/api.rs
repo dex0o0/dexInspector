@@ -110,20 +110,19 @@ impl Default for InspectionRequest {
 impl InspectionRequest {
     /// Validate request values before any platform access or process execution.
     pub fn validate(&self) -> Result<(), RequestValidationError> {
-        if let CollectorSelection::Only(collectors) = &self.collectors {
-            if collectors.is_empty() {
-                return Err(RequestValidationError::EmptyCollectorSelection);
-            }
+        if matches!(&self.collectors, CollectorSelection::Only(collectors) if collectors.is_empty())
+        {
+            return Err(RequestValidationError::EmptyCollectorSelection);
         }
 
         if let Some(name) = &self.interface_filter {
             let bytes = name.as_bytes();
-            if bytes.is_empty()
+            let invalid = bytes.is_empty()
                 || bytes.len() > 15
                 || bytes.iter().any(|byte| {
                     *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace()
-                })
-            {
+                });
+            if invalid {
                 return Err(RequestValidationError::InvalidInterfaceFilter);
             }
         }
@@ -322,8 +321,15 @@ impl Snapshot {
             });
         }
 
-        if self.metadata.completed_at_unix_ms < self.metadata.started_at_unix_ms {
+        let Some(elapsed_ms) = self
+            .metadata
+            .completed_at_unix_ms
+            .checked_sub(self.metadata.started_at_unix_ms)
+        else {
             return Err(SnapshotValidationError::CompletionBeforeStart);
+        };
+        if self.metadata.duration_ms != elapsed_ms {
+            return Err(SnapshotValidationError::DurationMismatch);
         }
 
         let mut collectors = BTreeSet::new();
@@ -451,6 +457,7 @@ pub enum SnapshotValidationError {
     InvalidRunId,
     UnsupportedSchemaVersion { found: u32, supported: u32 },
     CompletionBeforeStart,
+    DurationMismatch,
     DuplicateCollector(CollectorId),
     EmptyEvidenceId,
     DuplicateEvidenceId(String),
@@ -466,6 +473,9 @@ impl fmt::Display for SnapshotValidationError {
             ),
             Self::CompletionBeforeStart => {
                 formatter.write_str("snapshot completion time precedes its start time")
+            }
+            Self::DurationMismatch => {
+                formatter.write_str("snapshot duration does not match its timestamps")
             }
             Self::DuplicateCollector(collector) => {
                 write!(formatter, "snapshot contains duplicate collector '{collector}'")
