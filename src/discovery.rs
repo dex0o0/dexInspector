@@ -613,10 +613,8 @@ mod tests {
 
     #[test]
     fn serializes_unreachable_route_as_a_valid_lookup_result() {
-        let result = unreachable_route_lookup(
-            "2001:4860:4860::8888",
-            "Network is unreachable".to_owned(),
-        );
+        let result =
+            unreachable_route_lookup("2001:4860:4860::8888", "Network is unreachable".to_owned());
         let json = serde_json::to_value(result).unwrap();
 
         assert_eq!(json["status"], "unreachable");
