@@ -137,14 +137,11 @@ The GUI requires Rust 1.92 or newer with the current GTK bindings. It refreshes 
 The root package exposes a reusable library crate named <code>dex_inspector</code>:
 
 ```rust
-use dex_inspector::{diagnose, inspect};
+use dex_inspector::inspect;
 
 fn main() {
     let report = inspect(None).expect("network inspection failed");
     println!("interfaces found: {}", report.interfaces.len());
-
-    let findings = diagnose(&report);
-    println!("diagnostic findings: {}", findings.len());
 }
 ```
 
@@ -161,9 +158,18 @@ The public API currently includes:
 
 - <code>dex_inspector::inspect(Option<&str>)</code> for a structured network snapshot.
 - <code>dex_inspector::explain_route(IpAddr)</code> for a destination route lookup.
-- <code>dex_inspector::inspect(Option<&str>)</code> and <code>dex_inspector::explain_route(IpAddr)</code> are available in the published <code>0.1.0</code> release.
-- <code>dex_inspector::diagnose(&Report)</code> and structured finding models are being added in this development cycle; they are not part of the published <code>0.1.0</code> package yet.
-- Public report, lookup, and finding models are exposed under <code>dex_inspector::model</code> in the development branch.
+**Available in the published <code>0.1.0</code> release:**
+
+- <code>dex_inspector::inspect(Option<&str>)</code> for a structured network snapshot.
+- <code>dex_inspector::explain_route(IpAddr)</code> for a destination route lookup.
+- Public report and route-lookup models under <code>dex_inspector::model</code>.
+
+**Upcoming, not yet published:**
+
+- <code>dex_inspector::diagnose(&Report)</code> for conservative findings derived from an existing snapshot.
+- Structured finding models under <code>dex_inspector::model</code>.
+
+The diagnostics API is under review in [PR #12](https://github.com/dex0o0/dexInspector/pull/12) and will require a subsequent crates.io release before it is available through the published dependency.
 
 The library is read-only and has no terminal UI or GTK dependency. It is designed for other Rust applications to consume the report and finding models directly.
 
