@@ -6,7 +6,7 @@
 
 **Core B:** seven independent collectors live in `src/collectors.rs`; the internal fakeable `Platform` boundary and Linux adapter are in `src/platform.rs`; orchestration is in `src/engine.rs`. `Inspector::linux`, `run`, and `run_with_observer` connect requests and events to the collectors. Legacy `inspect` and `explain_route` remain compatibility wrappers. Collectors preserve complete/partial/unavailable/unsupported/timed-out/skipped/cancelled/failed outcomes. The adapter uses typed allowlisted commands without a shell, bounded output, deadlines, and child-process cancellation. Fixture coverage includes full and partial runs, selective collection, timeout, cancellation, optional-source skipping, resolver symlinks, and lifecycle event order. The combined Core A+B CI run was `51928057835`.
 
-**Core C:** typed route-query selectors, ordered collector progress, offline snapshot comparison, and validated offline snapshot diagnosis are implemented. PR #17 delivered the Core C operations; PR #18 fixed progress-before-completion event ordering. Both are merged into `master`; PR #18 CI run `51948319443` passed core and GUI formatting, Clippy, and tests.
+**Core C:** typed route-query selectors, ordered collector progress, offline snapshot comparison, and validated offline snapshot diagnosis are implemented. PR #17 delivered the Core C operations; PR #18 fixed progress-before-completion event ordering. Both are merged into `master`; PR #18 CI run `51948319443` passed core and GUI formatting, Clippy, and tests. The Core D follow-up also hardens comparison semantics by requiring matching known scope for interface/address/route entities.
 
 ## 1. Product direction
 
@@ -280,6 +280,7 @@ Snapshots now retain optional `SnapshotScope`. A known unfiltered scope is disti
 - [x] Define confidence criteria from source quality: complete and internally consistent observations may support high confidence; the known empty-resolver partial result is medium confidence; unavailable or ambiguous evidence is suppressed.
 - [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` compatibility surfaces.
 - [x] Persist request scope in Snapshot. Known unfiltered scope may support host-wide route-absence findings; filtered and unknown scope must suppress them.
+- [x] Make offline comparison scope-aware: interface/address/route entities are compared only when both snapshots have matching known scopes; mismatches and unknown legacy scopes are explicit omissions.
 - [x] Add separate provenance records for structured collection issues so collection-quality findings can link to the exact issue.
 - [x] Suppress findings when required collectors are unavailable, unsupported, skipped, timed out, cancelled, failed, or ambiguous. Route rules may use a family whose data completed when the only partial failure belongs to the other IP family.
 
