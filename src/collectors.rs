@@ -468,9 +468,7 @@ impl Collector for DnsOwnershipCollector {
             Ok(target) => target,
             Err(error) => {
                 let issue = platform_issue(self.id(), error);
-                let detection_target = symlink_target
-                    .as_deref()
-                    .map(absolute_resolver_link_target);
+                let detection_target = symlink_target.as_deref().map(absolute_resolver_link_target);
                 let (owner_hint, confidence, evidence) =
                     infer_dns_owner(detection_target.as_deref(), &report.dns.nameservers);
                 report.dns_ownership = DnsOwnership {
@@ -486,10 +484,10 @@ impl Collector for DnsOwnershipCollector {
             }
         };
 
-        let absolute_link_target = symlink_target
+        let absolute_link_target = symlink_target.as_deref().map(absolute_resolver_link_target);
+        let detection_target = resolved_target
             .as_deref()
-            .map(absolute_resolver_link_target);
-        let detection_target = resolved_target.as_deref().or(absolute_link_target.as_deref());
+            .or(absolute_link_target.as_deref());
         let (owner_hint, confidence, evidence) =
             infer_dns_owner(detection_target, &report.dns.nameservers);
 
