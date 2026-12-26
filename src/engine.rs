@@ -405,8 +405,8 @@ fn evidence_source(collector: CollectorId) -> EvidenceSource {
 mod tests {
     use super::Inspector;
     use crate::api::{
-        CancellationToken, CollectorId, CollectorSelection, CollectorState, InspectionEvent,
-        InspectionOutcome, InspectionRequest,
+        CancellationToken, CollectorId, CollectorSelection, CollectorState, EvidenceSource,
+        InspectionEvent, InspectionOutcome, InspectionRequest,
     };
     use crate::model::Route;
     use crate::platform::{
