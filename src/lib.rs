@@ -8,6 +8,7 @@
 
 pub mod api;
 mod collectors;
+mod comparison;
 mod diagnostics;
 mod discovery;
 mod engine;
@@ -16,15 +17,21 @@ mod platform;
 /// Public data models returned by the inspection and diagnostics APIs.
 pub mod model;
 
-pub use diagnostics::diagnose;
-pub use discovery::{explain_route, inspect};
+pub use comparison::{
+    compare_snapshots, SnapshotChange, SnapshotChangeKind, SnapshotComparison,
+    SnapshotComparisonError, SnapshotComparisonOmission, SnapshotEntity,
+    SNAPSHOT_COMPARISON_SCHEMA_VERSION,
+};
+pub use diagnostics::{diagnose, diagnose_snapshot};
+pub use discovery::{explain_route, explain_route_query, inspect};
 pub use engine::Inspector;
 
 pub use api::{
     CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult,
     CollectorSelection, CollectorState, Evidence, EvidenceSource, InspectionError, InspectionEvent,
-    InspectionOutcome, InspectionRequest, InspectionResult, RequestValidationError, RunId,
-    Snapshot, SnapshotMetadata, SnapshotValidationError, DEFAULT_COLLECTOR_TIMEOUT_MS,
+    InspectionOutcome, InspectionRequest, InspectionResult, RequestValidationError, RouteQuery,
+    RouteQueryResult, RouteQueryValidationError, RunId, Snapshot, SnapshotMetadata,
+    SnapshotValidationError, DEFAULT_COLLECTOR_TIMEOUT_MS,
     DEFAULT_COMMAND_TIMEOUT_MS, DEFAULT_MAX_COMMAND_OUTPUT_BYTES, REPORT_SCHEMA_VERSION,
     SNAPSHOT_SCHEMA_VERSION,
 };
