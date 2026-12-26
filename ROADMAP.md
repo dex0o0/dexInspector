@@ -1,6 +1,6 @@
 # DexInspector Roadmap
 
-DexInspector is a read-only Linux network inspection tool. The roadmap prioritizes trustworthy system discovery, a reusable Rust core, and an optional native desktop interface.
+DexInspector is a read-only Linux network inspection tool and reusable Rust library. The roadmap prioritizes trustworthy system discovery, a shared core API, and an optional native desktop interface.
 
 ## Project principles
 
@@ -20,12 +20,13 @@ DexInspector is a read-only Linux network inspection tool. The roadmap prioritiz
 - [x] Structured `resolved` / `unreachable` route lookup results.
 - [x] DNS configuration parsing from `/etc/resolv.conf`.
 - [x] Human-readable and versioned JSON output.
-- [x] CI for formatting, Clippy, and unit tests.
-- [x] Initial validation on Arch Linux.
+- [x] Diagnostics for unavailable tools and partial discovery failures.
+- [x] CI workflow for formatting, Clippy, and tests.
+- [x] Initial validation on the maintainer's Arch Linux system.
 
-## Milestone 1 — Network Manager and DNS ownership discovery
+## Milestone 1 — Network manager and DNS ownership discovery
 
-**Status: Validated on Arch Linux**
+**Status: Implemented and validated on Arch Linux**
 
 - [x] Detect whether systemd is available before querying service state.
 - [x] Inspect known network-management units without changing them:
@@ -45,37 +46,42 @@ DexInspector is a read-only Linux network inspection tool. The roadmap prioritiz
   - dnscrypt-proxy and Stubby
 - [x] Record unit load, active, and sub-state values; report inspection failures as diagnostics.
 - [x] Inspect whether `/etc/resolv.conf` is a symlink, preserve its link target, and record its resolved target when available.
-- [x] Identify known resolver targets (systemd-resolved, NetworkManager, ConnMan, resolvconf/openresolv) using explicit path evidence.
+- [x] Identify known resolver targets (systemd-resolved, NetworkManager, ConnMan, resolvconf/openresolv) using path evidence.
 - [x] Use a loopback stub nameserver only as a lower-confidence hint; do not infer exact ownership from an active service alone.
 - [x] Expose the results in both human-readable and JSON reports.
 - [x] Add unit tests for recognized resolver paths, unknown/regular-file cases, missing units, and unavailable systemd.
 
-**Exit criteria:** manager/service status and resolver-file evidence are visible in text and JSON; uncertain ownership remains explicitly unknown; CI passes; validated on Arch Linux.
+**Exit criteria:** manager/service status and resolver-file evidence are visible in text and JSON; uncertain ownership remains explicitly unknown; validated on Arch Linux.
 
-## Milestone 2 — Extract the shared Rust core
+## Milestone 2 — Shared Rust core
+
+**Status: Merged into `master`**
 
 - [x] Move report models and read-only discovery APIs into the `dex_inspector` library crate.
-- [x] Keep the CLI as a thin frontend over that library.
-- [x] Preserve existing command syntax and JSON behavior.
-- [x] Add public-API compile tests and a library usage example.
+- [x] Keep the CLI as a frontend over that library.
+- [x] Preserve the existing command interface and structured JSON models.
+- [x] Add public-API compile coverage and a library usage example.
 - [x] Keep GTK and desktop dependencies out of the core and CLI dependency graph.
+- [x] Run formatting, Clippy, and test checks in CI for pull requests.
 
-**Exit criteria:** CLI behavior remains covered by tests, and a second binary can consume the core without parsing CLI output or spawning the CLI.
+**Exit criteria:** a separate Rust frontend can consume the core without parsing CLI output or spawning the CLI.
 
 ## Milestone 3 — Native GTK4 desktop application
+
+**Status: Planned; implementation has not started**
 
 **UI technology:** GTK4 with the `gtk4-rs` Rust bindings.
 
 - [ ] Add a separate GUI package/binary that depends on the shared core.
-- [ ] Build a sidebar and overview page for interfaces, routes, policy rules, services, and DNS ownership.
-- [ ] Add detail views for individual interfaces and route lookups.
-- [ ] Display evidence and confidence for DNS ownership rather than presenting guesses as facts.
-- [ ] Add manual refresh, loading, empty, partial-data, and error states.
-- [ ] Keep refresh work off the GTK main thread where necessary.
+- [ ] Build an overview and navigation for interfaces, routes, policy rules, network services, and DNS ownership.
+- [ ] Add detail views for individual interfaces and destination route lookups.
+- [ ] Display DNS ownership evidence and confidence instead of presenting guesses as facts.
+- [ ] Add manual refresh and clear loading, empty, partial-data, and error states.
+- [ ] Keep inspection work off the GTK main thread where necessary.
 - [ ] Preserve the CLI as a first-class interface.
-- [ ] Do not add settings-changing controls in the initial GUI.
+- [ ] Do not add network-configuration controls in the initial GUI.
 
-**Exit criteria:** GUI builds independently, displays the same core snapshot as the CLI, stays responsive during refresh, and performs no network configuration writes.
+**Exit criteria:** GUI builds independently, displays the same core snapshot as the CLI, remains responsive during refresh, and performs no network-configuration writes.
 
 ## Milestone 4 — Validation, hardening, and distribution
 
@@ -85,10 +91,10 @@ DexInspector is a read-only Linux network inspection tool. The roadmap prioritiz
 - [ ] Document supported data sources and detection limitations.
 - [ ] Add packaging/build instructions for the CLI and optional GTK application.
 
-## Later research — Application routing
+## Later research — Application-specific routing
 
-Application-specific routing is deliberately outside the first read-only milestones.
+Application-specific routing is deliberately outside the initial read-only milestones.
 
-- [ ] Evaluate policy routing, packet marks, cgroup classification, and launch wrappers.
+- [ ] Evaluate policy routing, packet marks, cgroup classification, and supported launch wrappers.
 - [ ] Detect conflicts with NetworkManager, systemd-networkd, VPN clients, firewalls, and third-party routing managers such as InterMux.
 - [ ] Design dry-run, explicit apply, state backup, and rollback before implementing any mutation.
