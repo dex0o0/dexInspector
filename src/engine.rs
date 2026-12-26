@@ -247,6 +247,7 @@ impl Inspector {
     ) -> (CollectorExecution, Option<Report>) {
         let collector_id = collector.id();
         let child_cancellation = cancellation.child_token();
+        let worker_cancellation = child_cancellation.clone();
         let request = request.clone();
         let platform = Arc::clone(&self.platform);
         let report = report.clone();
@@ -257,7 +258,7 @@ impl Inspector {
             let context = CollectorContext {
                 request: &request,
                 platform: platform.as_ref(),
-                cancellation: &child_cancellation,
+                cancellation: &worker_cancellation,
             };
             let mut report = report;
             let execution = collector.collect(&context, &mut report);
@@ -555,7 +556,7 @@ mod tests {
 
     #[test]
     fn failed_route_family_produces_partial_result_without_losing_other_data() {
-        let mut fake = FakePlatform::fixture();
+        let fake = FakePlatform::fixture();
         fake.commands.lock().unwrap().insert(
             "route6".into(),
             Err(PlatformError::CommandNotFound {
