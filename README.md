@@ -14,13 +14,16 @@
     <a href="#what-it-shows">Explore capabilities</a> ·
     <a href="#quick-start">Quick start</a> ·
     <a href="#rust-library">Rust library</a> ·
-    <a href="#releases">Releases</a>
+    <a href="#releases">Releases</a> ·
+    <a href="docs/core-d-validation.md">Core D validation plan</a>
   </p>
 </div>
 
 ---
 
 > **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
+
+**Development status:** Core A, B, and C are implemented on `master`. The latest merged follow-up is PR #18, which corrected collector progress-event ordering. Core D is the next milestone: stronger evidence-linked diagnostics and broader platform validation. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), and [Core D validation plan](docs/core-d-validation.md).
 
 DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can ask the kernel which route it would use for a destination and run conservative, evidence-based checks against the collected snapshot — without adding routes, changing DNS, or touching firewall rules.
 
@@ -36,7 +39,9 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **DNS** | Nameservers, search domains, resolver options, and <code>/etc/resolv.conf</code> source information. |
 | **Service discovery** | Known network-manager, routing-helper, and resolver systemd units — observed, never controlled. |
 | **Route explanation** | Kernel-backed IPv4/IPv6 lookups with optional source address, UID, firewall mark, input interface, and output interface selectors. |
-| **Diagnostics** | Rule-based observations for missing nameserver entries, global addresses without an observed default route, and incomplete snapshots. Each finding includes evidence and a cautious next step. |
+| **Diagnostics** | Conservative observations for empty observed nameserver lists, global addresses without an observed default route, and incomplete snapshots. Findings are not connectivity tests or automatic repair instructions. |
+
+The current diagnostics baseline uses stable codes `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. A missing nameserver or default route is only an observation when its required source data is available; the current public finding model still carries human-readable evidence strings. Core D will add structured evidence references and explicit confidence without turning ambiguous or unavailable data into high-confidence findings.
 
 ### One core, three ways to use it
 
@@ -174,9 +179,7 @@ The repository source also exposes the interactive inspection engine:
 
 The interactive core also compares validated snapshots offline. A source is compared only when its collector completed in both snapshots; incomplete coverage is reported separately rather than converted into false removals. Route queries accept typed selectors and still use a fixed argument allowlist.
 
-The engine uses independent Linux collectors behind an internal platform adapter. CLI/library entry points and the GTK prototype consume the same report models. The published crates.io <code>0.1.0</code> package predates this API and these engine capabilities; dependency users need a later crates.io release to use them.
-
-The published crates.io <code>0.1.0</code> package predates the diagnostics and interactive-core APIs. Those additions will be available to dependency users only in a later crates.io release.
+The engine uses seven independent Linux collectors behind an internal platform adapter. CLI/library entry points and the GTK4 frontend consume the same report models. The published crates.io <code>0.1.0</code> package predates the diagnostics and interactive-core APIs; dependency users need a later crates.io release to use those newer capabilities.
 
 The library is read-only and has no terminal UI or GTK dependency. It is designed for other Rust applications to consume the report and finding models directly.
 
@@ -235,15 +238,15 @@ cargo test --manifest-path gui/Cargo.toml --all-targets
 
 ## Project status
 
-- **Network and DNS discovery:** implemented and validated on the maintainer's Arch Linux system.
-- **Shared Rust core:** implemented; CLI and GTK4 frontend use the same public API.
-- **GTK4 desktop app:** initial read-only frontend implemented; real-device validation and UI refinement continue.
-- **Tagged binary releases:** v0.1.0 published for Linux x86_64.
-- **Rust library:** v0.1.0 published on crates.io; API documentation is linked from docs.rs.
-- **Read-only diagnostics:** pure finding engine and CLI command are implemented on `master`; the GTK4 findings view is being integrated. The published v0.1.0 crate and release binaries predate these changes.
-- **Network controller:** planned as a separate, explicitly opt-in layer; no network changes are currently supported.
+- **Core A–C:** implemented on `master`; typed contracts, seven collectors, bounded Linux execution, cancellation, partial snapshots, selector-aware route queries, offline snapshot comparison, and offline snapshot diagnosis are available in the repository source.
+- **Core D:** next milestone; structured finding-to-evidence references, explicit confidence, rule documentation, wider fixture coverage, and cross-environment validation are planned. No Core D implementation is claimed yet.
+- **Live platform validation:** the maintainer has run the full seven-collector inspection on Arch Linux. This is one real-host validation, not a claim of broad distribution support.
+- **CI:** GitHub Actions checks formatting, Clippy, and tests for the core and GTK4 packages on `ubuntu-latest`; this is not a substitute for live validation on multiple distributions or a non-systemd host.
+- **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented; substantial UI/UX redesign remains deferred until Core A–D exit gates are accepted.
+- **Tagged binaries and Rust library:** v0.1.0 is published for Linux x86_64 and on crates.io. That published version predates the current interactive-core and diagnostics APIs.
+- **Network controller:** not implemented. Any future configuration-changing controller remains separate from this read-only core and requires its own safety design.
 
-See the [roadmap](ROADMAP.md) for upcoming work and [architecture notes](docs/architecture.md) for implementation boundaries.
+See the [roadmap](ROADMAP.md), [architecture notes](docs/architecture.md), and [Core D validation plan](docs/core-d-validation.md) for implementation boundaries and validation status.
 
 ## License
 
