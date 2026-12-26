@@ -24,7 +24,7 @@
 
 > **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
 
-**Development status:** Core A, B, and C are implemented on `master`. Core D now includes a detailed, offline snapshot-diagnostics API for DNS, IPv4/IPv6 route absence, and collection quality. Findings carry explicit confidence and validated field-to-evidence references; request scope is retained so filtered or legacy snapshots cannot trigger host-wide route-absence claims. Resolver read-failure and multi-entry fixtures, full policy-rule action parsing fixtures, and an opt-in namespace integration harness are included. Cross-distribution live validation and a recorded privileged namespace run remain open. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), [diagnostic rule catalog](docs/diagnostic-rules.md), and [Core D validation plan](docs/core-d-validation.md).
+**Development status:** Core A, B, and C are implemented on `master`. Core D now includes a detailed, offline snapshot-diagnostics API for DNS, IPv4/IPv6 route absence, and collection quality. Findings carry explicit confidence and validated field-to-evidence references; request scope is retained so filtered or legacy snapshots cannot trigger host-wide route-absence claims. Resolver read-failure and multi-entry fixtures, full policy-rule action parsing fixtures, and an opt-in namespace integration harness are included. The privileged namespace test passed on the maintainer's Arch Linux host on 2026-12-26. An opt-in live platform/resolver harness and Ubuntu 24.04 systemd plus Alpine 3.22 no-systemd CI smoke jobs are being added; actual OpenRC-host validation and manager-specific resolver hosts remain open. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), [diagnostic rule catalog](docs/diagnostic-rules.md), and [Core D validation plan](docs/core-d-validation.md).
 
 DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can ask the kernel which route it would use for a destination and run conservative, evidence-based checks against the collected snapshot — without adding routes, changing DNS, or touching firewall rules.
 
@@ -245,14 +245,26 @@ sudo -v
 DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture
 ```
 
-The test creates a disposable network namespace with a dummy interface and test-only route, verifies the kernel lookup, then checks the detailed missing-default-route finding after deleting that route inside the namespace. It does not change host routes or DNS. GitHub Actions exposes the same test as a manual `workflow_dispatch` option.
+The test creates a disposable network namespace with a dummy interface and test-only route, verifies the kernel lookup, then checks the detailed missing-default-route finding after deleting that route inside the namespace. It does not change host routes or DNS. The maintainer ran it successfully on Arch Linux on 2026-12-26 (`1 passed; 0 failed`). GitHub Actions exposes the same test as a manual `workflow_dispatch` option.
+
+Run the opt-in live platform/resolver validation on a target machine:
+
+```sh
+DEX_INSPECTOR_LIVE_VALIDATION=1 \\
+DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd \\
+# Optional: assert the resolver owner observed on this host
+DEX_INSPECTOR_EXPECT_DNS_OWNER=systemd-resolved \\
+cargo test --test platform_live -- --nocapture
+```
+
+Use the service manager and resolver owner that actually match the target. The test records distribution, kernel, service-manager state, and resolver-file ownership evidence without changing network settings. CI runs it on an Ubuntu 24.04 systemd VM and inside an Alpine 3.22 no-systemd container; the latter is not equivalent to validation on a real OpenRC host.
 
 ## Project status
 
 - **Core A–C:** implemented on `master`; typed contracts, seven collectors, bounded Linux execution, cancellation, partial snapshots, selector-aware route queries, offline snapshot comparison, and offline snapshot diagnosis are available in the repository source.
-- **Core D:** detailed findings cover all four legacy rule codes with confidence and validated evidence references. Request scope, issue-level provenance, scope-aware snapshot comparison, resolver read-failure/multi-entry fixtures, expanded policy-routing action/IPv6 fixtures, and an opt-in disposable namespace integration test are included. Cross-distribution live validation, manager-specific live resolver arrangements, and a recorded privileged namespace run remain open.
+- **Core D:** detailed findings cover all four legacy rule codes with confidence and validated evidence references. Request scope, issue-level provenance, scope-aware snapshot comparison, resolver read-failure/multi-entry fixtures, expanded policy-routing action/IPv6 fixtures, and an opt-in disposable namespace integration test are included. The privileged namespace test has passed on the maintainer's Arch Linux host. The live platform/resolver harness is available, with Ubuntu 24.04 systemd-VM and Alpine 3.22 no-systemd-container smoke jobs added to CI. Manager-specific resolver hosts and a real non-systemd/OpenRC VM remain open.
 - **Live platform validation:** the maintainer has run the full seven-collector inspection on Arch Linux. This is one real-host validation, not a claim of broad distribution support.
-- **CI:** GitHub Actions checks formatting, Clippy, and tests for the core and GTK4 packages on `ubuntu-latest`; this is not a substitute for live validation on multiple distributions or a non-systemd host.
+- **CI:** GitHub Actions checks formatting, Clippy, and tests for the core and GTK4 packages, plus live platform smoke coverage on Ubuntu 24.04 (systemd VM) and Alpine 3.22 (no-systemd container). The Alpine container job is not a substitute for a live OpenRC host.
 - **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented; substantial UI/UX redesign remains deferred until Core A–D exit gates are accepted.
 - **Tagged binaries and Rust library:** v0.1.0 is published for Linux x86_64 and on crates.io. That published version predates the current interactive-core and diagnostics APIs.
 - **Network controller:** not implemented. Any future configuration-changing controller remains separate from this read-only core and requires its own safety design.
