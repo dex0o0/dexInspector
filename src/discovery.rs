@@ -702,8 +702,8 @@ mod tests {
     use super::{
         infer_dns_owner, is_systemd_available, parse_ip_addresses, parse_policy_rules,
         parse_route_lookup, parse_routes, parse_systemd_service_status, resolver_owner_for_target,
-        sort_routes, unreachable_route_error, unreachable_route_lookup, ROUTING_HELPER_UNITS,
-        NETWORK_MANAGER_UNITS, RouteLookupStatus,
+        sort_routes, unreachable_route_error, unreachable_route_lookup, RouteLookupStatus,
+        NETWORK_MANAGER_UNITS, ROUTING_HELPER_UNITS,
     };
     use crate::model::Route;
     use std::path::Path;
@@ -824,7 +824,9 @@ mod tests {
     #[test]
     fn systemd_runtime_directory_controls_service_discovery() {
         assert!(is_systemd_available(Path::new("/")));
-        assert!(!is_systemd_available(Path::new("/this/path/does/not/exist")));
+        assert!(!is_systemd_available(Path::new(
+            "/this/path/does/not/exist"
+        )));
     }
 
     #[test]
