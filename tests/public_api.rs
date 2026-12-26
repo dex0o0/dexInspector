@@ -1,8 +1,9 @@
 use dex_inspector::{
     api::{
-        CancellationToken, CollectorId, InspectionEvent, InspectionRequest, RequestValidationError,
+        CancellationToken, CollectorId, InspectionError, InspectionEvent, InspectionRequest,
+        InspectionResult, RequestValidationError,
     },
-    diagnose, explain_route, inspect,
+    diagnose, explain_route, inspect, Inspector,
     model::{Finding, Report, RouteLookup},
 };
 use std::net::IpAddr;
@@ -25,4 +26,11 @@ fn exposes_interactive_core_contracts() {
     assert!(token.is_cancelled());
 
     let _: Option<InspectionEvent> = None;
+}
+
+#[test]
+fn exposes_interactive_inspection_engine() {
+    let _: fn() -> Result<Inspector, InspectionError> = Inspector::linux;
+    let _: fn(&Inspector, InspectionRequest) -> Result<InspectionResult, InspectionError> =
+        Inspector::run;
 }
