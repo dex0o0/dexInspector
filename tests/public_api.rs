@@ -1,6 +1,5 @@
 use dex_inspector::{
-    explain_route,
-    inspect,
+    explain_route, inspect,
     model::{Report, RouteLookup},
 };
 use std::net::IpAddr;
