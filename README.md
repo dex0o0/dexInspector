@@ -35,7 +35,7 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **Policy routing** | Rule priorities, selectors, and lookup actions for both address families. |
 | **DNS** | Nameservers, search domains, resolver options, and <code>/etc/resolv.conf</code> source information. |
 | **Service discovery** | Known network-manager, routing-helper, and resolver systemd units — observed, never controlled. |
-| **Route explanation** | A kernel-backed lookup for an IPv4 or IPv6 destination, with a structured <code>resolved</code> or <code>unreachable</code> result. |
+| **Route explanation** | Kernel-backed IPv4/IPv6 lookups with optional source address, UID, firewall mark, input interface, and output interface selectors. |
 | **Diagnostics** | Rule-based observations for missing nameserver entries, global addresses without an observed default route, and incomplete snapshots. Each finding includes evidence and a cautious next step. |
 
 ### One core, three ways to use it
@@ -157,7 +157,10 @@ dex-inspector = "0.1.0"
 The current repository API includes:
 
 - <code>dex_inspector::inspect(Option<&str>)</code> for a structured network snapshot.
-- <code>dex_inspector::explain_route(IpAddr)</code> for a destination route lookup.
+- <code>dex_inspector::explain_route(IpAddr)</code> for a destination-only route lookup.
+- <code>dex_inspector::explain_route_query(RouteQuery)</code> for a selector-aware kernel route lookup.
+- <code>dex_inspector::compare_snapshots(&Snapshot, &Snapshot)</code> for conservative offline change reports.
+- <code>dex_inspector::diagnose_snapshot(&Snapshot)</code> for validated offline findings, including structured collection issues.
 - <code>dex_inspector::diagnose(&Report)</code> for conservative findings derived from an existing snapshot.
 - Public report, route-lookup, and finding models under <code>dex_inspector::model</code>.
 
@@ -168,6 +171,8 @@ The repository source also exposes the interactive inspection engine:
 - <code>Inspector::run_with_observer(...)</code> emits typed lifecycle and issue events; a shared <code>CancellationToken</code> lets the caller cancel an active run.
 - <code>InspectionRequest</code> controls collector selection, interface filtering, per-collector and per-command deadlines, command-output limits, and optional sources.
 - <code>Snapshot</code> retains the legacy <code>Report</code>, per-collector states, structured collection issues, and evidence provenance.
+
+The interactive core also compares validated snapshots offline. A source is compared only when its collector completed in both snapshots; incomplete coverage is reported separately rather than converted into false removals. Route queries accept typed selectors and still use a fixed argument allowlist.
 
 The engine uses independent Linux collectors behind an internal platform adapter. CLI/library entry points and the GTK prototype consume the same report models. The published crates.io <code>0.1.0</code> package predates this API and these engine capabilities; dependency users need a later crates.io release to use them.
 
