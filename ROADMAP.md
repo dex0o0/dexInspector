@@ -64,13 +64,21 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: next milestone; implementation has not started.** Core D hardens the conclusions DexInspector makes and proves the collector behavior in more than one Linux environment.
+**Status: implementation in progress.** The detailed snapshot-diagnosis API covers all four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, the rule catalog, resolver read-failure/multi-entry fixtures, policy-rule action/IPv6 fixtures, and an opt-in disposable namespace integration harness are implemented. Cross-distribution live validation, manager-specific live resolver arrangements, and a recorded privileged namespace run remain open.
 
-- [ ] Inventory current diagnostic rules and publish a rule catalog containing stable code, intent, severity, confidence criteria, required collectors, evidence, exclusions, and known limitations.
-- [ ] Add an additive structured finding API that links each finding to validated snapshot evidence IDs and exposes confidence separately from severity; retain the existing `Finding` and compatibility entry points unless a deliberate breaking release is approved.
-- [ ] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
-- [ ] Add fixtures for NetworkManager, systemd-networkd, resolver managers, unusual `resolv.conf` layouts, policy-routing selectors/tables, VPN-related interfaces/routes/services, and non-systemd hosts.
-- [ ] Add optional Linux integration tests using disposable network namespaces or VMs; tests must never alter the maintainer's active network configuration.
+- [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
+- [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
+- [x] Keep confidence separate from severity and validate the source RunId, evidence IDs, collector ownership, field paths, and observed values against the supplied snapshot.
+- [x] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, failed, cancelled, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
+- [x] Preserve request scope in snapshots; unknown and interface-filtered scopes suppress host-wide route-absence findings.
+- [x] Make snapshot comparison scope-aware: interface/address/route changes are compared only when both known request scopes match; otherwise an explicit omission reason is returned.
+- [x] Record the collector identity as the subject of newly generated collector evidence records while retaining compatibility with older snapshots that omit the subject.
+- [x] Add an individual evidence record for each structured collection issue.
+- [x] Add fixtures for service-manager active/inactive/missing states, known resolver manager targets, full policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
+- [x] Add an opt-in Linux integration test using a disposable network namespace and an isolated dummy interface/address/default route; host routes and DNS are not modified.
+- [x] Expand resolver fixtures for empty, missing, unreadable, and multi-nameserver files, including search-domain/options parsing and deduplication.
+- [ ] Validate manager-specific resolver arrangements on live NetworkManager, systemd-resolved, ConnMan, and openresolv hosts.
+- [ ] Record a successful namespace integration run on a runner with namespace capabilities.
 - [ ] Validate at least one additional systemd distribution and one non-systemd environment before claiming broader platform support.
 - [ ] Document the exact tested matrix, prerequisites, skipped checks, and known limitations.
 
@@ -189,7 +197,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; evidence linkage, confidence metadata, broader rule fixtures, and downstream schema guidance are Core D work.**
+**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D now adds detailed evidence-linked findings, explicit confidence, request scope, individual issue provenance, resolver and policy-rule fixtures, and opt-in namespace integration. Live manager-specific resolver validation, a recorded privileged namespace run, and cross-distribution validation remain.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
@@ -198,7 +206,8 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Surface partial-collection warnings as an explicit finding.
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
-- [ ] Expand NetworkManager, systemd-networkd, VPN-related, policy-routing, resolver, and non-systemd fixtures under the Core D validation plan.
+- [x] Add parser/model fixtures for NetworkManager/systemd unit state, resolver-manager target families, policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
+- [ ] Expand resolver-file edge cases and validate manager-specific behavior on additional live distributions.
 - [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
 - [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
 

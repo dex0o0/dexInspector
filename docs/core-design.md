@@ -1,12 +1,12 @@
 # DexInspector Core Design
 
-**Status: Core A, Core B, and Core C are implemented on `master`; Core D is the next implementation milestone.** The repository has passed core/GUI CI for the merged Core C work and its progress-event ordering follow-up. Arch Linux real-host validation has also been performed; cross-distribution and non-systemd live validation remain open.
+**Status: Core A, Core B, and Core C are implemented on `master`; Core D implementation is in progress.** The detailed snapshot-diagnosis API now covers DNS, IPv4/IPv6 route absence, and collection-quality findings. It includes confidence, exact field-value references, request scope, and per-issue provenance. Arch Linux real-host validation has been performed; cross-distribution and non-systemd live validation remain open.
 
 **Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, provenance records, and validated JSON deserialization are implemented in `src/api.rs`.
 
 **Core B:** seven independent collectors live in `src/collectors.rs`; the internal fakeable `Platform` boundary and Linux adapter are in `src/platform.rs`; orchestration is in `src/engine.rs`. `Inspector::linux`, `run`, and `run_with_observer` connect requests and events to the collectors. Legacy `inspect` and `explain_route` remain compatibility wrappers. Collectors preserve complete/partial/unavailable/unsupported/timed-out/skipped/cancelled/failed outcomes. The adapter uses typed allowlisted commands without a shell, bounded output, deadlines, and child-process cancellation. Fixture coverage includes full and partial runs, selective collection, timeout, cancellation, optional-source skipping, resolver symlinks, and lifecycle event order. The combined Core A+B CI run was `51928057835`.
 
-**Core C:** typed route-query selectors, ordered collector progress, offline snapshot comparison, and validated offline snapshot diagnosis are implemented. PR #17 delivered the Core C operations; PR #18 fixed progress-before-completion event ordering. Both are merged into `master`; PR #18 CI run `51948319443` passed core and GUI formatting, Clippy, and tests.
+**Core C:** typed route-query selectors, ordered collector progress, offline snapshot comparison, and validated offline snapshot diagnosis are implemented. PR #17 delivered the Core C operations; PR #18 fixed progress-before-completion event ordering. Both are merged into `master`; PR #18 CI run `51948319443` passed core and GUI formatting, Clippy, and tests. The Core D follow-up also hardens comparison semantics by requiring matching known scope for interface/address/route entities.
 
 ## 1. Product direction
 
@@ -266,22 +266,27 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core D — Diagnostic coverage and platform validation
 
-**Status: next milestone; not implemented yet.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules.
+**Status: implementation in progress.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules. The detailed API covers all four existing rule codes; environment-specific fixtures, isolated integration, and cross-distribution live validation remain open.
 
 #### D1. Evidence-linked findings and confidence
 
-The current `Snapshot` stores `Evidence` records with stable-in-snapshot IDs, source kinds, subjects, timestamps, and descriptions. Today the engine emits these mainly as collector-level summaries (for example, a collector ID and item count); they do not yet identify each exact field/value that triggered a rule. The current public `Finding` stores evidence as human-readable strings and has no explicit confidence field. Core D must add rule-relevant evidence granularity and connect detailed findings to those concrete observations.
+The public `Finding` remains unchanged and stores evidence as human-readable strings without explicit confidence. The additive API introduces `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)`. Detailed findings cover `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. Each finding stores the source snapshot RunId; every reference resolves to an evidence record in that same run, identifies its collector, and carries a field path and observed value. `DetailedFinding::validate_against` first verifies run identity, then validates the snapshot, evidence ID, collector ownership, field path, and current value.
 
-- Introduce an additive structured finding representation (exact public type and function names are to be settled during implementation) with a stable rule code, severity, confidence, concise summary, recommendation, and references to evidence IDs in the supplied snapshot.
-- Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
-- Validate every evidence reference against the containing snapshot; reject or explicitly report dangling and duplicate IDs.
-- Define confidence criteria from source quality: direct and complete observations may support high confidence; indirect or corroborated observations may support medium confidence; weak or ambiguous evidence must never be promoted to high confidence.
-- Preserve `Finding`, `diagnose(&Report)`, and existing serialization as compatibility surfaces. Prefer a new detailed snapshot-diagnosis API and a legacy projection over adding mandatory fields to public structs used by downstream code.
-- When a required collector is unavailable, unsupported, skipped, timed out, cancelled, failed, or only partially complete, the dependent rule must not treat the missing data as a negative observation. It should return no finding or an explicit indeterminate rule outcome.
+Snapshots now retain optional `SnapshotScope`. A known unfiltered scope is distinct from a filtered scope; a missing scope on older serialized snapshots remains unknown. New snapshots also include individual collection-issue evidence records in addition to collector summaries. This makes route-absence and collection-quality findings traceable without changing the legacy `Finding` type.
+
+- [x] Introduce the additive detailed-finding representation with category, stable code, severity, confidence, summary, recommendation, and evidence references.
+- [x] Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
+- [x] Bind detailed findings to the source snapshot RunId and validate evidence references against that exact run, including snapshot integrity, evidence ID, collector ownership, field path, and observed value.
+- [x] Define confidence criteria from source quality: complete and internally consistent observations may support high confidence; the known empty-resolver partial result is medium confidence; unavailable or ambiguous evidence is suppressed.
+- [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` compatibility surfaces.
+- [x] Persist request scope in Snapshot. Known unfiltered scope may support host-wide route-absence findings; filtered and unknown scope must suppress them.
+- [x] Make offline comparison scope-aware: interface/address/route entities are compared only when both snapshots have matching known scopes; mismatches and unknown legacy scopes are explicit omissions.
+- [x] Add separate provenance records for structured collection issues so collection-quality findings can link to the exact issue.
+- [x] Suppress findings when required collectors are unavailable, unsupported, skipped, timed out, cancelled, failed, or ambiguous. Route rules may use a family whose data completed when the only partial failure belongs to the other IP family.
 
 #### D2. Rule contracts and catalog
 
-Document every implemented rule with its stable code, purpose, severity, confidence requirements, required collectors, evidence IDs/fields, exclusions, and recommendation. The initial catalog must describe the current behavior before adding new rules:
+The implemented rule contract is published in [diagnostic-rules.md](diagnostic-rules.md), including stable codes, category, severity, confidence, source prerequisites, evidence paths, suppression conditions, exclusions, and recommendations.
 
 - `DNS001`: no nameserver entries were observed in an available resolver source. This is informational and does not establish that DNS resolution is broken.
 - `ROUTE001-IPV4` / `ROUTE001-IPV6`: a global address was observed but no default route for that family was found in the collected tables. This may be intentional, including LAN-only or policy-routed configurations.
@@ -291,19 +296,26 @@ Add rule-specific fixtures for the positive case, a normal/intentional configura
 
 #### D3. Fixture expansion
 
-Expand fake-platform and parser fixtures for:
+The current Core D fixtures cover:
 
-- NetworkManager and systemd-networkd active/inactive/missing/unknown unit states.
-- VPN-related interface and route shapes, and any VPN service evidence that the current data model can represent. Do not claim comprehensive VPN detection unless a supported source and explicit model are implemented.
-- Policy routing with multiple tables and source, UID, mark, input-interface, and output-interface selectors.
-- Resolver variants: regular files, absolute and relative symlinks, missing/unreadable files, systemd-resolved stubs, NetworkManager paths, resolvconf/openresolv targets, multiple nameservers, and no observed nameservers.
-- Hosts without systemd, where service discovery must be clearly unavailable or unsupported rather than reported as an empty list of inactive services.
+- [x] systemd unit states: loaded/active, loaded/inactive, missing, and incomplete properties; service discovery on a non-systemd platform is explicitly Unsupported rather than an empty service list.
+- [x] resolver owner hints for systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv targets; relative resolver symlink resolution; regular resolver files and unknown targets.
+- [x] policy-routing fields for source/destination prefixes, fwmark/fwmask, UID ranges, input/output interfaces, protocol, alternate tables, action values (lookup/unreachable/goto/blackhole), goto targets, and suppress-prefix-length selectors across IPv4 and IPv6 fixtures.
+- [x] tunnel-style interface/address/route shapes such as `wg0` and `tun0`. These fixtures prove that the generic models parse those shapes; they do not claim comprehensive VPN detection or ownership.
+- [x] Add fixtures for missing and unreadable resolver sources, empty files, multiple nameservers, duplicate removal, search domains, and resolver options.
+- [ ] Validate manager-specific live resolver arrangements and additional cross-manager combinations on real hosts/VMs.
+
+Only observations represented by the current platform sources and public models may be claimed. A fixture validates the parser/model contract, not the behavior of a real manager on a particular distribution.
 
 #### D4. Integration and distribution validation
 
-Add opt-in Linux integration tests using disposable network namespaces or virtual machines. Tests must never add or remove routes, addresses, or resolver configuration on the maintainer's active host. They must check prerequisites, isolate all mutations in a disposable environment, and clean up even after failure. Tests requiring unavailable privileges or tools must skip with an explicit reason.
+- [x] Add an opt-in Linux integration test in `tests/netns.rs`. It creates a disposable namespace, raises loopback, adds a dummy interface and test-only address/default route inside that namespace, verifies a kernel route lookup, removes the route inside the namespace, and validates the detailed `ROUTE001-IPV4` evidence. It does not change host routes or DNS.
+- [x] Add cleanup through a namespace guard and explicit skip reasons when iproute2, non-interactive sudo, or namespace creation is unavailable.
+- [x] Expose the integration test through a separate manual GitHub Actions `workflow_dispatch` input named `run_netns_integration`; normal core tests remain rootless and do not run it.
+- [ ] Record a successful integration run on a runner that provides network namespace capabilities.
+- [ ] Live-test at least one additional systemd distribution and one non-systemd environment.
 
-The current live validation baseline is Arch Linux on the maintainer's machine. GitHub Actions currently runs the format/Clippy/test workflow on `ubuntu-latest`; that proves the automated test suite builds and passes there, not that every live Ubuntu networking configuration has been validated. Add at least one other systemd distribution and one non-systemd environment to the live validation matrix before broad compatibility is claimed.
+The current live validation baseline is Arch Linux on the maintainer's machine. GitHub Actions runs formatting, Clippy, and unit/integration-test compilation on `ubuntu-latest`; this does not prove every live Ubuntu networking configuration is supported. Add exact distribution, release, kernel, service manager, test date, and result to the validation matrix before making broader compatibility claims.
 
 **Exit gate:** no high-confidence finding is produced from unavailable or ambiguous evidence; every detailed finding has valid evidence references and documented confidence criteria; fixture and isolated integration tests pass; and every environment described as validated has a recorded result in the validation matrix.
 
@@ -315,6 +327,6 @@ Only after Core A–D are accepted should the GTK application receive a substant
 
 The published `dex-inspector` 0.1.0 crate and release binaries remain valid historical releases. The current repository API is newer than that published crate. New core capabilities should first be additive and covered by public API tests.
 
-Before changing public structs or serialized field meanings, decide whether the change is additive or breaking. Core D should prefer an additive detailed-finding type/API that references existing snapshot evidence while preserving the current `Finding` and compatibility functions. Any unavoidable breaking change must be documented, versioned deliberately, and covered by downstream API tests before a new crate release.
+The detailed finding types and functions are additive and preserve the legacy `Finding` and compatibility functions. `Snapshot` gains an optional `scope` field with a Serde default, and `SnapshotComparisonOmission` gains an optional `reason` with a Serde default: old serialized snapshots and comparison results remain readable. Omitted scope is treated as unknown. These changes do affect Rust source compatibility for downstream code that constructs `Snapshot` or `SnapshotComparisonOmission` with struct literals; the current published crate is pre-1.0 and predates the interactive snapshot API. These changes must be called out in release notes before publishing the next crate version. Downstream API tests cover the new public scope and comparison contracts, plus legacy snapshot JSON deserialization.
 
 The initial implementation should stay in the existing root Rust library package. A multi-crate workspace split can be reconsidered only when a second platform adapter or an independently reusable core justifies the extra packaging and release complexity.

@@ -8,7 +8,7 @@ The current implementation consists of a reusable Rust inspection engine, a ligh
 
 ## Target core architecture
 
-The target design for the complete interactive application is specified in [core-design.md](core-design.md). The implemented engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, ordered lifecycle/progress/issue events, partial snapshots, selector-aware route queries, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Core D is next: structured finding-to-evidence links, explicit confidence, broader diagnostic fixtures, and platform validation.
+The target design for the complete interactive application is specified in [core-design.md](core-design.md). The implemented engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, ordered lifecycle/progress/issue events, partial snapshots, selector-aware route queries, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Core D now adds detailed findings for DNS, IPv4/IPv6 route absence, and collection quality, with explicit confidence and validated field-to-evidence references. Request scope governs both route-absence diagnostics and scope-sensitive snapshot comparison; individual collection-issue provenance is retained. Broader fixture and live platform validation remain open.
 
 The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
 
@@ -24,7 +24,7 @@ The existing `inspect`, `explain_route`, and `diagnose` functions remain compati
 - **Linux platform adapter:** provides fakeable filesystem operations and a closed set of typed `iproute2`/`systemd` commands. Child commands are executed without a shell, with bounded output, deadlines, and cancellation.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
-- **Diagnostics engine:** evaluates an already collected `Report` or validated `Snapshot` offline. The current compatibility `Finding` model returns stable codes, severity, human-readable evidence, and cautious recommendations. Snapshot provenance is currently mostly collector-level; Core D will add finer-grained supporting observations and an additive detailed result with confidence and validated evidence references.
+- **Diagnostics engine:** evaluates an already collected `Report` or validated `Snapshot` offline. The compatibility `Finding` model remains unchanged. The additive `diagnose_snapshot_detailed(&Snapshot)` emits `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001` with category, severity, confidence, field paths, observed values, and snapshot evidence references. Each finding is bound to its source RunId; `DetailedFinding::validate_against` checks run identity and every evidence reference. Route-absence rules require a known unfiltered request scope and family-complete collection.
 - **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers. The additive `api` module defines typed inspection requests, collector selection/outcomes, collection issues, evidence provenance, snapshot envelopes, progress events, cancellation tokens, and typed errors.
 - **Renderer:** prints a human-readable summary in the CLI. JSON serialization uses the same model structures.
 
@@ -47,12 +47,12 @@ The package is named `dex-inspector`; its Rust library crate is `dex_inspector`.
 - `inspect(Option<&str>) -> Result<Report, String>` collects the current system snapshot. An optional interface name filters the interface list and associated routes.
 - `explain_route(IpAddr) -> Result<RouteLookup, String>` asks the kernel for a destination-only route lookup.
 - `explain_route_query(RouteQuery) -> Result<RouteQueryResult, String>` performs a typed lookup with optional source address, UID, firewall mark, input interface, and output interface selectors.
-- `compare_snapshots(&Snapshot, &Snapshot)` compares complete collector data offline and reports omitted coverage for incomplete sources.
+- `compare_snapshots(&Snapshot, &Snapshot)` compares complete collector data offline and reports omitted coverage for incomplete sources. Interface, address, and route comparisons also require matching, known request scope; unknown legacy scope or a scope mismatch is surfaced as a structured `SnapshotComparisonOmissionReason`.
 - `diagnose_snapshot(&Snapshot)` validates and analyzes an imported or live snapshot without refreshing the host.
 - `diagnose(&Report) -> Vec<Finding>` evaluates the supplied snapshot only; it does not refresh the host or make changes.
 - `Inspector::linux() -> Result<Inspector, InspectionError>` creates the Linux engine. `run` executes a request; `run_with_observer` emits typed lifecycle and issue events and accepts a cancellation token.
 - `InspectionRequest` supports full or selected collectors, interface filtering, command/collector deadlines, output bounds, and optional-source selection.
-- `Snapshot` wraps the existing `Report` with versioned metadata, per-collector outcomes, structured issues, and evidence provenance. `validate` checks schema versions, timestamp order, unique collectors, and evidence identifiers.
+- `Snapshot` wraps the existing `Report` with versioned metadata, per-collector outcomes, structured issues, evidence provenance, and optional request scope. A missing scope on legacy JSON means unknown; a known unfiltered scope is required for host-wide route-absence findings. Snapshot comparison also suppresses interface/address/route changes when the two request scopes differ or are unknown. `validate` checks schema versions, timestamp order, scope values, unique collectors, and evidence identifiers.
 - Existing report models support Serde deserialization as well as serialization, enabling validated offline snapshot import.
 
 The legacy functions remain compatibility entry points and now call the same collector engine/platform path.
@@ -116,11 +116,11 @@ A source may be unavailable or partially readable. Such cases are represented as
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes tests for both the root package and optional GTK4 package. The workflow currently runs on GitHub Actions `ubuntu-latest`. It covers parser behavior, route lookup handling, resolver ownership (including relative symlinks), service-status parsing, diagnostic fixtures, fake-platform complete/partial/selective/timed-out/cancelled runs, bounded-output/cancellation behavior, GUI helpers, and public API compilation. Core A–C and the PR #18 event-order follow-up have passed the combined Core/GUI checks; PR #18 run `51948319443` is the latest recorded CI baseline for this documentation update.
+The repository CI workflow checks formatting, Clippy, and tests for both the root package and optional GTK4 package on GitHub Actions `ubuntu-latest`. The Core D fixtures cover detailed rule evidence, service states, resolver target families, policy-routing selectors, tunnel-style interface/route shapes, and non-systemd degradation. A separate manual workflow input can run the namespace integration test when the runner has the required privileges. A successful privileged namespace execution and cross-distribution live validation are still to be recorded.
 
 The maintainer has run the full seven-collector inspection on Arch Linux, with all collectors reporting complete and no collection issues in the observed run. This is a successful Arch smoke test, not a multi-distribution support claim. The CI runner's Ubuntu environment is not counted as live distro validation. No live non-systemd environment or disposable namespace/VM integration matrix is yet recorded.
 
-Core D validation work is tracked in [core-d-validation.md](core-d-validation.md). Each environment must be labelled as fixture-tested, CI-tested, or live-tested; those levels are not interchangeable.
+Core D validation work is tracked in [core-d-validation.md](core-d-validation.md). The default CI workflow runs format/Clippy/tests on `ubuntu-latest`; an opt-in manual `workflow_dispatch` job runs the disposable namespace integration harness. Each environment must be labelled as fixture-tested, CI-tested, or live-tested; those levels are not interchangeable.
 
 ## Roadmap
 
@@ -142,7 +142,7 @@ Core D validation work is tracked in [core-d-validation.md](core-d-validation.md
 - Destination-only IPv4/IPv6 route explanation.
 - Read-only safety boundary.
 
-The next work is Core D evidence quality, expanded diagnostic fixtures, and platform validation. Major UI refinement remains deferred until Core D's exit gate is met.
+Core D now includes the detailed finding contract, request-scope provenance, issue-level evidence, expanded service/resolver/policy-routing/tunnel-shape fixtures, and an opt-in disposable-namespace integration test with a manual GitHub Actions entry point. Remaining work is additional resolver-layout coverage, recording an actual privileged namespace run, and live validation on another systemd distribution and a non-systemd environment. Major UI refinement remains deferred until Core D's exit gate is met.
 
 ### Milestone 4 — Validation and distribution
 
@@ -150,7 +150,7 @@ Core D now owns additional distribution and service-manager validation, resolver
 
 ### Milestone 5 — Read-only diagnostics
 
-The pure rule engine, CLI command, and GTK4 Diagnostics view are implemented. The baseline rules cover empty observed nameserver lists, global addresses without an observed default route, and incomplete collection warnings. Findings are observations, not definitive connectivity tests. Core D will add structured evidence references, explicit confidence, and wider ambiguity/platform fixtures.
+The pure rule engine, CLI command, and GTK4 Diagnostics view are implemented. The detailed snapshot API now covers all current stable rule codes: `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. Route absence is emitted only for unfiltered snapshots with complete coverage for the relevant family. Findings are observations, not definitive connectivity tests. See [diagnostic-rules.md](diagnostic-rules.md).
 
 ### Milestone 6 — Explicit network controller
 

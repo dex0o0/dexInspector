@@ -4,9 +4,12 @@ use dex_inspector::{
         InspectionResult, RequestValidationError, RouteQuery, RouteQueryResult,
         RouteQueryValidationError, Snapshot,
     },
-    compare_snapshots, diagnose, diagnose_snapshot, explain_route, explain_route_query, inspect,
+    compare_snapshots, diagnose, diagnose_snapshot, diagnose_snapshot_detailed, explain_route,
+    explain_route_query, inspect,
     model::{Finding, Report, RouteLookup},
-    Inspector, SnapshotComparison, SnapshotComparisonError,
+    DetailedFinding, DetailedFindingValidationError, FindingCategory, FindingConfidence,
+    FindingEvidenceRef, Inspector, SnapshotComparison, SnapshotComparisonError,
+    SnapshotComparisonOmissionReason, SnapshotScope,
 };
 use std::net::IpAddr;
 
@@ -47,4 +50,23 @@ fn exposes_core_c_route_query_and_offline_snapshot_apis() {
 
     let query = RouteQuery::new("8.8.8.8".parse().unwrap());
     let _: Result<(), RouteQueryValidationError> = query.validate();
+}
+
+#[test]
+fn exposes_detailed_snapshot_diagnostics_api() {
+    let _: fn(
+        &Snapshot,
+    ) -> Result<Vec<DetailedFinding>, dex_inspector::api::SnapshotValidationError> =
+        diagnose_snapshot_detailed;
+
+    let _: Option<FindingConfidence> = None;
+    let _: Option<FindingEvidenceRef> = None;
+    let _: Option<DetailedFindingValidationError> = None;
+    let _: Option<FindingCategory> = Some(FindingCategory::Dns);
+
+    let scope = SnapshotScope::default();
+    assert!(scope.is_unfiltered());
+
+    let _: Option<SnapshotComparisonOmissionReason> =
+        Some(SnapshotComparisonOmissionReason::RequestScopeUnknown);
 }

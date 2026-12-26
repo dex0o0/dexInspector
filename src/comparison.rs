@@ -52,12 +52,23 @@ pub struct SnapshotChange {
     pub after_evidence: Vec<String>,
 }
 
-/// Coverage omitted because the source was not complete in both snapshots.
+/// Coverage omitted because source completeness or request scope was insufficient.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotComparisonOmission {
     pub collector: CollectorId,
     pub before_state: Option<CollectorState>,
     pub after_state: Option<CollectorState>,
+    /// Why complete collectors were not compared, when scope made comparison unsafe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<SnapshotComparisonOmissionReason>,
+}
+
+/// Why scope-sensitive data was omitted from a snapshot comparison.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotComparisonOmissionReason {
+    RequestScopeUnknown,
+    RequestScopeMismatch,
 }
 
 /// Result of comparing two point-in-time observations.
@@ -101,8 +112,9 @@ impl std::error::Error for SnapshotComparisonError {}
 /// Compare two snapshots without touching the host or performing live I/O.
 ///
 /// Entity additions, removals, and modifications are emitted only for
-/// collectors that are Complete in both snapshots. This conservative rule
-/// prevents partial or uncollected data from being reported as removals.
+/// collectors that are Complete in both snapshots. Interface, address, and
+/// route data must also have identical, known request scope. This prevents
+/// partial, uncollected, or differently filtered data from being reported as removals.
 pub fn compare_snapshots(
     before: &Snapshot,
     after: &Snapshot,
@@ -128,8 +140,21 @@ pub fn compare_snapshots(
                 collector,
                 before_state,
                 after_state,
+                reason: None,
             });
             continue;
+        }
+
+        if is_request_scope_sensitive(collector) {
+            if let Some(reason) = request_scope_omission_reason(before, after) {
+                omitted_collectors.push(SnapshotComparisonOmission {
+                    collector,
+                    before_state,
+                    after_state,
+                    reason: Some(reason),
+                });
+                continue;
+            }
         }
 
         let before_evidence = collector_evidence(before, collector);
@@ -270,6 +295,24 @@ pub fn compare_snapshots(
         changes,
         omitted_collectors,
     })
+}
+
+fn is_request_scope_sensitive(collector: CollectorId) -> bool {
+    matches!(
+        collector,
+        CollectorId::Interfaces | CollectorId::Addresses | CollectorId::Routes
+    )
+}
+
+fn request_scope_omission_reason(
+    before: &Snapshot,
+    after: &Snapshot,
+) -> Option<SnapshotComparisonOmissionReason> {
+    match (&before.scope, &after.scope) {
+        (Some(before), Some(after)) if before == after => None,
+        (None, _) | (_, None) => Some(SnapshotComparisonOmissionReason::RequestScopeUnknown),
+        (Some(_), Some(_)) => Some(SnapshotComparisonOmissionReason::RequestScopeMismatch),
+    }
 }
 
 fn collector_state(snapshot: &Snapshot, collector: CollectorId) -> Option<CollectorState> {
@@ -434,7 +477,7 @@ mod tests {
     use super::{compare_snapshots, SnapshotChangeKind, SnapshotEntity};
     use crate::api::{
         CollectorId, CollectorResult, CollectorState, Evidence, EvidenceSource, RunId, Snapshot,
-        SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
+        SnapshotMetadata, SnapshotScope, SNAPSHOT_SCHEMA_VERSION,
     };
     use crate::model::{
         DnsConfig, DnsOwnership, NetworkInterface, NetworkServices, Report, Route,
@@ -475,6 +518,7 @@ mod tests {
 
     fn complete_snapshot(run_id: &str, report: Report) -> Snapshot {
         Snapshot {
+            scope: Some(SnapshotScope::default()),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: RunId::new(run_id).unwrap(),
@@ -644,6 +688,97 @@ mod tests {
             omission.collector == CollectorId::Routes
                 && omission.before_state == Some(CollectorState::Complete)
                 && omission.after_state.is_none()
+        }));
+    }
+
+    #[test]
+    fn scope_sensitive_collectors_are_omitted_when_request_scope_differs() {
+        let mut before_report = report();
+        before_report.interfaces.push(interface(1500));
+        before_report.routes.push(default_route("192.0.2.1"));
+        let mut after_report = report();
+        after_report.interfaces.push(interface(1400));
+        after_report.routes.push(default_route("192.0.2.2"));
+
+        let before = complete_snapshot("before-scope", before_report);
+        let mut after = complete_snapshot("after-scope", after_report);
+        after.scope.as_mut().unwrap().interface_filter = Some("eth0".into());
+
+        let result = compare_snapshots(&before, &after).unwrap();
+
+        for collector in [
+            CollectorId::Interfaces,
+            CollectorId::Addresses,
+            CollectorId::Routes,
+        ] {
+            assert!(result.omitted_collectors.iter().any(|omission| {
+                omission.collector == collector
+                    && omission.before_state == Some(CollectorState::Complete)
+                    && omission.after_state == Some(CollectorState::Complete)
+                    && omission.reason
+                        == Some(super::SnapshotComparisonOmissionReason::RequestScopeMismatch)
+            }));
+        }
+        assert!(!result.changes.iter().any(|change| matches!(
+            change.entity,
+            SnapshotEntity::Interface | SnapshotEntity::InterfaceAddress | SnapshotEntity::Route
+        )));
+        assert!(!result.omitted_collectors.iter().any(|omission| {
+            matches!(
+                omission.collector,
+                CollectorId::DnsConfiguration | CollectorId::NetworkServices
+            )
+        }));
+    }
+
+    #[test]
+    fn unknown_legacy_scope_suppresses_scope_sensitive_snapshot_comparison() {
+        let mut before = complete_snapshot("before-unknown-scope", report());
+        let after = complete_snapshot("after-known-scope", report());
+        before.scope = None;
+
+        let result = compare_snapshots(&before, &after).unwrap();
+
+        assert_eq!(
+            result
+                .omitted_collectors
+                .iter()
+                .filter(|omission| omission.reason
+                    == Some(super::SnapshotComparisonOmissionReason::RequestScopeUnknown))
+                .count(),
+            3
+        );
+        assert!(result
+            .omitted_collectors
+            .iter()
+            .any(|omission| omission.collector == CollectorId::Routes));
+    }
+
+    #[test]
+    fn identical_filtered_scope_remains_comparable() {
+        let mut before = complete_snapshot("before-filtered", report());
+        let mut after = complete_snapshot("after-filtered", report());
+        before.scope.as_mut().unwrap().interface_filter = Some("eth0".into());
+        after.scope.as_mut().unwrap().interface_filter = Some("eth0".into());
+
+        let mut before_report = before.report.clone();
+        before_report.interfaces.push(interface(1500));
+        before.report = before_report;
+        let mut after_report = after.report.clone();
+        after_report.interfaces.push(interface(1400));
+        after.report = after_report;
+
+        let result = compare_snapshots(&before, &after).unwrap();
+
+        assert!(result.omitted_collectors.iter().all(|omission| {
+            !matches!(
+                omission.collector,
+                CollectorId::Interfaces | CollectorId::Addresses | CollectorId::Routes
+            )
+        }));
+        assert!(result.changes.iter().any(|change| {
+            change.entity == SnapshotEntity::Interface
+                && change.kind == SnapshotChangeKind::Modified
         }));
     }
 

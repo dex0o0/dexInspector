@@ -119,16 +119,12 @@ impl InspectionRequest {
             return Err(RequestValidationError::EmptyCollectorSelection);
         }
 
-        if let Some(name) = &self.interface_filter {
-            let bytes = name.as_bytes();
-            let invalid = bytes.is_empty()
-                || bytes.len() > 15
-                || bytes
-                    .iter()
-                    .any(|byte| *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace());
-            if invalid {
-                return Err(RequestValidationError::InvalidInterfaceFilter);
-            }
+        if self
+            .interface_filter
+            .as_deref()
+            .is_some_and(|name| !is_valid_interface_filter(name))
+        {
+            return Err(RequestValidationError::InvalidInterfaceFilter);
         }
 
         if !(MIN_TIMEOUT_MS..=MAX_COLLECTOR_TIMEOUT_MS).contains(&self.collector_timeout_ms) {
@@ -348,6 +344,7 @@ pub enum EvidenceSource {
     Systemd,
     KernelRouteLookup,
     ImportedSnapshot,
+    CollectionIssue,
     Other,
 }
 
@@ -388,6 +385,50 @@ impl RunId {
     }
 }
 
+/// Request scope that determines how much of the host a snapshot represents.
+///
+/// `Some(SnapshotScope { interface_filter: None })` explicitly represents an
+/// unfiltered interface view. `None` on the containing snapshot means the
+/// scope is unknown, as it is for snapshots created before this field existed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct SnapshotScope {
+    pub interface_filter: Option<String>,
+}
+
+impl SnapshotScope {
+    pub fn from_request(request: &InspectionRequest) -> Self {
+        Self {
+            interface_filter: request.interface_filter.clone(),
+        }
+    }
+
+    /// Whether the snapshot represents all interfaces rather than one filter.
+    pub fn is_unfiltered(&self) -> bool {
+        self.interface_filter.is_none()
+    }
+
+    pub fn validate(&self) -> Result<(), SnapshotValidationError> {
+        if self
+            .interface_filter
+            .as_deref()
+            .is_some_and(|name| !is_valid_interface_filter(name))
+        {
+            return Err(SnapshotValidationError::InvalidInterfaceFilter);
+        }
+        Ok(())
+    }
+}
+
+fn is_valid_interface_filter(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 15
+        && !bytes
+            .iter()
+            .any(|byte| *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace())
+}
+
 /// Versioned metadata around one immutable point-in-time report.
 ///
 /// `duration_ms` is measured from a monotonic clock; wall-clock timestamps may
@@ -405,6 +446,9 @@ pub struct SnapshotMetadata {
 /// existing consumers can migrate without a breaking model rewrite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
+    /// Request scope. Missing on legacy snapshots means the inspected scope is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<SnapshotScope>,
     pub metadata: SnapshotMetadata,
     pub report: crate::model::Report,
     pub collectors: Vec<CollectorResult>,
@@ -416,6 +460,9 @@ impl Snapshot {
     /// Validate envelope invariants after construction or deserialization.
     pub fn validate(&self) -> Result<(), SnapshotValidationError> {
         RunId::new(self.metadata.run_id.as_str())?;
+        if let Some(scope) = &self.scope {
+            scope.validate()?;
+        }
 
         if self.metadata.schema_version != SNAPSHOT_SCHEMA_VERSION {
             return Err(SnapshotValidationError::UnsupportedSchemaVersion {
@@ -587,6 +634,7 @@ pub enum SnapshotValidationError {
     UnsupportedSchemaVersion { found: u32, supported: u32 },
     UnsupportedReportSchemaVersion { found: u32, supported: u32 },
     CompletionBeforeStart,
+    InvalidInterfaceFilter,
     DuplicateCollector(CollectorId),
     EmptyEvidenceId,
     DuplicateEvidenceId(String),
@@ -606,6 +654,9 @@ impl fmt::Display for SnapshotValidationError {
             ),
             Self::CompletionBeforeStart => {
                 formatter.write_str("snapshot completion time precedes its start time")
+            }
+            Self::InvalidInterfaceFilter => {
+                formatter.write_str("snapshot interface filter is invalid")
             }
             Self::DuplicateCollector(collector) => {
                 write!(
@@ -632,7 +683,8 @@ mod tests {
         CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId,
         CollectorSelection, CollectorState, Evidence, EvidenceSource, InspectionEvent,
         InspectionOutcome, InspectionRequest, RequestValidationError, RouteQuery,
-        RouteQueryValidationError, RunId, Snapshot, SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
+        RouteQueryValidationError, RunId, Snapshot, SnapshotMetadata, SnapshotScope,
+        SNAPSHOT_SCHEMA_VERSION,
     };
     use crate::model::{DnsConfig, DnsOwnership, NetworkServices, Report};
     use std::collections::BTreeSet;
@@ -812,6 +864,7 @@ mod tests {
     #[test]
     fn snapshot_round_trips_through_json_and_validates() {
         let snapshot = Snapshot {
+            scope: Some(SnapshotScope::default()),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: RunId::new("test-run_01").unwrap(),
@@ -859,8 +912,62 @@ mod tests {
     }
 
     #[test]
+    fn older_snapshot_json_without_scope_remains_readable_as_unknown_scope() {
+        let snapshot = Snapshot {
+            scope: Some(SnapshotScope::default()),
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("legacy-scope").unwrap(),
+                started_at_unix_ms: 1,
+                completed_at_unix_ms: 2,
+                duration_ms: 1,
+            },
+            report: empty_report(),
+            collectors: Vec::new(),
+            issues: Vec::new(),
+            evidence: Vec::new(),
+        };
+
+        let mut value = serde_json::to_value(snapshot).unwrap();
+        value.as_object_mut().unwrap().remove("scope");
+        let decoded: Snapshot = serde_json::from_value(value).unwrap();
+
+        assert_eq!(decoded.scope, None);
+        decoded.validate().unwrap();
+    }
+
+    #[test]
+    fn snapshot_scope_rejects_invalid_interface_filters() {
+        let mut snapshot = Snapshot {
+            scope: Some(SnapshotScope {
+                interface_filter: Some("invalid/interface".into()),
+            }),
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("invalid-scope").unwrap(),
+                started_at_unix_ms: 1,
+                completed_at_unix_ms: 2,
+                duration_ms: 1,
+            },
+            report: empty_report(),
+            collectors: Vec::new(),
+            issues: Vec::new(),
+            evidence: Vec::new(),
+        };
+
+        assert!(matches!(
+            snapshot.validate(),
+            Err(super::SnapshotValidationError::InvalidInterfaceFilter)
+        ));
+
+        snapshot.scope = Some(SnapshotScope::default());
+        snapshot.validate().unwrap();
+    }
+
+    #[test]
     fn rejects_duplicate_evidence_identifiers() {
         let mut snapshot = Snapshot {
+            scope: Some(SnapshotScope::default()),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: RunId::new("evidence-check").unwrap(),
@@ -907,6 +1014,7 @@ mod tests {
     #[test]
     fn rejects_duplicate_collectors_in_snapshot() {
         let snapshot = Snapshot {
+            scope: Some(SnapshotScope::default()),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: RunId::new("duplicate-check").unwrap(),

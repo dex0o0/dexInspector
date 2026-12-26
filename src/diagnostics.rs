@@ -279,12 +279,14 @@ mod tests {
     fn diagnoses_imported_snapshot_issues_without_live_collection() {
         use crate::api::{
             CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult, CollectorState,
-            Evidence, EvidenceSource, RunId, Snapshot, SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
+            Evidence, EvidenceSource, RunId, Snapshot, SnapshotMetadata, SnapshotScope,
+            SNAPSHOT_SCHEMA_VERSION,
         };
 
         let mut report = sample_report();
         report.dns.nameservers.clear();
         let snapshot = Snapshot {
+            scope: Some(SnapshotScope::default()),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: RunId::new("offline-diagnostic").unwrap(),
@@ -324,10 +326,13 @@ mod tests {
 
     #[test]
     fn rejects_invalid_snapshot_before_offline_diagnosis() {
-        use crate::api::{RunId, Snapshot, SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION};
+        use crate::api::{
+            RunId, Snapshot, SnapshotMetadata, SnapshotScope, SNAPSHOT_SCHEMA_VERSION,
+        };
 
         let invalid = sample_report();
         let snapshot = Snapshot {
+            scope: Some(SnapshotScope::default()),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: RunId::new("invalid-offline").unwrap(),

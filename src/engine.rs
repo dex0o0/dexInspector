@@ -7,7 +7,7 @@
 use crate::api::{
     CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult,
     CollectorState, Evidence, EvidenceSource, InspectionError, InspectionEvent, InspectionOutcome,
-    InspectionRequest, InspectionResult, RunId, Snapshot, SnapshotMetadata,
+    InspectionRequest, InspectionResult, RunId, Snapshot, SnapshotMetadata, SnapshotScope,
     SNAPSHOT_SCHEMA_VERSION,
 };
 use crate::collectors::{built_in_collectors, Collector, CollectorContext, CollectorExecution};
@@ -153,6 +153,7 @@ impl Inspector {
                 });
             }
 
+            let issue_offset = collection_issues.len();
             collection_issues.extend(execution.issues.iter().cloned());
             let result = CollectorResult {
                 collector: collector_id,
@@ -167,6 +168,20 @@ impl Inspector {
                     .collect(),
             };
 
+            for (issue_index, issue) in execution.issues.iter().enumerate() {
+                evidence.push(Evidence {
+                    id: format!(
+                        "issue-{}-{}",
+                        collector_id.as_str(),
+                        issue_offset + issue_index
+                    ),
+                    source: EvidenceSource::CollectionIssue,
+                    subject: Some(format!("{}:{}", collector_id.as_str(), issue.code)),
+                    observed_at_unix_ms: Some(finished_at_unix_ms),
+                    description: issue.message.clone(),
+                });
+            }
+
             if matches!(
                 result.state,
                 CollectorState::Complete | CollectorState::Partial
@@ -175,7 +190,7 @@ impl Inspector {
                     evidence.push(Evidence {
                         id: format!("collector-{}", collector_id.as_str()),
                         source: evidence_source(collector_id),
-                        subject: None,
+                        subject: Some(collector_id.as_str().to_owned()),
                         observed_at_unix_ms: Some(finished_at_unix_ms),
                         description: format!(
                             "Collector '{}' produced {count} item(s) in this snapshot",
@@ -226,6 +241,7 @@ impl Inspector {
         };
 
         let snapshot = Snapshot {
+            scope: Some(SnapshotScope::from_request(&request)),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: run_id.clone(),
@@ -389,8 +405,8 @@ fn evidence_source(collector: CollectorId) -> EvidenceSource {
 mod tests {
     use super::Inspector;
     use crate::api::{
-        CancellationToken, CollectorId, CollectorSelection, CollectorState, InspectionEvent,
-        InspectionOutcome, InspectionRequest,
+        CancellationToken, CollectorId, CollectorSelection, CollectorState, EvidenceSource,
+        InspectionEvent, InspectionOutcome, InspectionRequest,
     };
     use crate::model::Route;
     use crate::platform::{
@@ -404,6 +420,7 @@ mod tests {
     #[derive(Default)]
     struct FakePlatform {
         files: BTreeMap<String, String>,
+        file_errors: BTreeMap<String, PlatformError>,
         commands: Mutex<BTreeMap<String, Result<String, PlatformError>>>,
         dirs: BTreeMap<String, Vec<String>>,
         existing_paths: Vec<String>,
@@ -477,6 +494,7 @@ mod tests {
 
             Self {
                 files,
+                file_errors: BTreeMap::new(),
                 commands: Mutex::new(commands),
                 dirs: BTreeMap::from([("/sys/class/net".into(), vec!["eth0".into()])]),
                 existing_paths: vec!["/run/systemd/system".into()],
@@ -498,6 +516,9 @@ mod tests {
         }
 
         fn read_text(&self, path: &str) -> Result<Option<String>, PlatformError> {
+            if let Some(error) = self.file_errors.get(path) {
+                return Err(error.clone());
+            }
             Ok(self.files.get(path).cloned())
         }
 
@@ -564,6 +585,11 @@ mod tests {
             .collectors
             .iter()
             .all(|result| result.state == CollectorState::Complete));
+        assert!(snapshot.scope.as_ref().unwrap().is_unfiltered());
+        assert!(snapshot
+            .evidence
+            .iter()
+            .any(|item| { item.subject.as_deref() == Some(CollectorId::Addresses.as_str()) }));
     }
 
     #[test]
@@ -591,6 +617,10 @@ mod tests {
             .unwrap();
         assert_eq!(routes.state, CollectorState::Partial);
         assert_eq!(result.snapshot.issues.len(), 1);
+        assert!(result.snapshot.evidence.iter().any(|item| {
+            item.source == EvidenceSource::CollectionIssue
+                && item.subject.as_deref() == Some("routes:ROUTES_IPV6_QUERY_FAILED")
+        }));
     }
 
     #[test]
@@ -611,6 +641,16 @@ mod tests {
         assert_eq!(result.snapshot.collectors.len(), 2);
         assert_eq!(result.snapshot.report.interfaces.len(), 1);
         assert!(result.snapshot.report.dns.nameservers.is_empty());
+        assert_eq!(
+            result
+                .snapshot
+                .scope
+                .as_ref()
+                .unwrap()
+                .interface_filter
+                .as_deref(),
+            None
+        );
     }
 
     #[test]
@@ -731,6 +771,265 @@ mod tests {
     }
 
     #[test]
+    fn collection_issue_evidence_ids_follow_snapshot_order_across_collectors() {
+        let mut fake = FakePlatform::fixture();
+        fake.files
+            .insert("/etc/resolv.conf".into(), "# empty resolver".into());
+        fake.commands.lock().unwrap().insert(
+            "route6".into(),
+            Err(PlatformError::CommandNotFound {
+                program: "ip".into(),
+            }),
+        );
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::Routes, CollectorId::DnsConfiguration]
+                        .into_iter()
+                        .collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.snapshot.issues.len(), 2);
+        for (index, issue) in result.snapshot.issues.iter().enumerate() {
+            let collector = issue.collector.unwrap();
+            let expected_id = format!("issue-{}-{index}", collector.as_str());
+            assert!(result
+                .snapshot
+                .evidence
+                .iter()
+                .any(|item| item.id == expected_id));
+        }
+
+        let findings =
+            crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot).unwrap();
+        let inspection_finding = findings
+            .iter()
+            .find(|finding| finding.code == "INSPECT001")
+            .unwrap();
+        inspection_finding
+            .validate_against(&result.snapshot)
+            .unwrap();
+        assert!(findings.iter().any(|finding| finding.code == "DNS001"));
+    }
+
+    #[test]
+    fn resolver_collection_keeps_multiple_entries_and_deduplicates_values() {
+        let mut fake = FakePlatform::fixture();
+        fake.files.insert(
+            "/etc/resolv.conf".into(),
+            [
+                "nameserver 192.0.2.54",
+                "nameserver 192.0.2.53",
+                "nameserver 192.0.2.54",
+                "search example.test internal",
+                "domain example.test",
+                "options timeout:2",
+                "options rotate",
+            ]
+            .join("\n"),
+        );
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::DnsConfiguration].into_iter().collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.outcome, InspectionOutcome::Complete);
+        assert_eq!(
+            result.snapshot.report.dns.nameservers,
+            vec!["192.0.2.53", "192.0.2.54"]
+        );
+        assert_eq!(
+            result.snapshot.report.dns.search_domains,
+            vec!["example.test", "internal"]
+        );
+        assert_eq!(
+            result.snapshot.report.dns.options,
+            vec!["rotate", "timeout:2"]
+        );
+    }
+
+    #[test]
+    fn empty_and_missing_resolver_sources_have_distinct_collection_states() {
+        let mut empty = FakePlatform::fixture();
+        empty
+            .files
+            .insert("/etc/resolv.conf".into(), "# no resolver entries".into());
+        let empty_result = Inspector {
+            platform: Arc::new(empty),
+        }
+        .run(InspectionRequest {
+            collectors: CollectorSelection::Only(
+                [CollectorId::DnsConfiguration].into_iter().collect(),
+            ),
+            ..InspectionRequest::default()
+        })
+        .unwrap();
+
+        assert_eq!(empty_result.outcome, InspectionOutcome::Partial);
+        assert_eq!(
+            empty_result.snapshot.collectors[0].state,
+            CollectorState::Partial
+        );
+        assert_eq!(
+            empty_result.snapshot.issues[0].code,
+            "DNS_NAMESERVERS_EMPTY"
+        );
+
+        let mut missing = FakePlatform::fixture();
+        missing.files.remove("/etc/resolv.conf");
+        let missing_result = Inspector {
+            platform: Arc::new(missing),
+        }
+        .run(InspectionRequest {
+            collectors: CollectorSelection::Only(
+                [CollectorId::DnsConfiguration].into_iter().collect(),
+            ),
+            ..InspectionRequest::default()
+        })
+        .unwrap();
+
+        assert_eq!(missing_result.outcome, InspectionOutcome::Partial);
+        assert_eq!(
+            missing_result.snapshot.collectors[0].state,
+            CollectorState::Unavailable
+        );
+        assert_eq!(
+            missing_result.snapshot.issues[0].code,
+            "DNS_CONFIG_NOT_FOUND"
+        );
+        assert!(missing_result.snapshot.evidence.iter().any(|item| {
+            item.source == crate::api::EvidenceSource::CollectionIssue
+                && item.subject.as_deref() == Some("dns_configuration:DNS_CONFIG_NOT_FOUND")
+        }));
+    }
+
+    #[test]
+    fn unreadable_resolver_source_is_not_misreported_as_empty_dns() {
+        let mut unreadable = FakePlatform::fixture();
+        unreadable.file_errors.insert(
+            "/etc/resolv.conf".into(),
+            PlatformError::Io {
+                operation: "read",
+                path: "/etc/resolv.conf".into(),
+                message: "permission denied".into(),
+            },
+        );
+        let result = Inspector {
+            platform: Arc::new(unreadable),
+        }
+        .run(InspectionRequest {
+            collectors: CollectorSelection::Only(
+                [CollectorId::DnsConfiguration].into_iter().collect(),
+            ),
+            ..InspectionRequest::default()
+        })
+        .unwrap();
+
+        assert_eq!(
+            result.snapshot.collectors[0].state,
+            CollectorState::Unavailable
+        );
+        assert_eq!(result.snapshot.issues.len(), 1);
+        assert_eq!(result.snapshot.issues[0].code, "PLATFORM_IO");
+        assert!(result.snapshot.report.dns.nameservers.is_empty());
+
+        let findings =
+            crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot).unwrap();
+        assert!(findings.iter().all(|finding| finding.code != "DNS001"));
+        let inspection_finding = findings
+            .iter()
+            .find(|finding| finding.code == "INSPECT001")
+            .expect("the read failure should be visible as an inspection-quality finding");
+        inspection_finding
+            .validate_against(&result.snapshot)
+            .unwrap();
+    }
+
+    #[test]
+    fn non_systemd_platform_reports_service_discovery_as_unsupported() {
+        let mut fake = FakePlatform::fixture();
+        fake.existing_paths.clear();
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::NetworkServices].into_iter().collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.outcome, InspectionOutcome::Partial);
+        assert_eq!(
+            result.snapshot.collectors[0].state,
+            CollectorState::Unsupported
+        );
+        assert_eq!(
+            result.snapshot.report.network_services.service_manager,
+            "not_detected"
+        );
+        assert_eq!(
+            result.snapshot.issues[0].code,
+            "SERVICE_MANAGER_UNAVAILABLE"
+        );
+        assert!(result.snapshot.evidence.iter().any(|item| {
+            item.source == crate::api::EvidenceSource::CollectionIssue
+                && item.subject.as_deref() == Some("network_services:SERVICE_MANAGER_UNAVAILABLE")
+        }));
+    }
+
+    #[test]
+    fn inactive_network_manager_unit_is_not_misreported_as_missing() {
+        let fake = FakePlatform::fixture();
+        fake.commands.lock().unwrap().insert(
+            "service:NetworkManager.service".into(),
+            Ok("LoadState=loaded\nActiveState=inactive\nSubState=dead\n".into()),
+        );
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::NetworkServices].into_iter().collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        let manager = result
+            .snapshot
+            .report
+            .network_services
+            .network_managers
+            .iter()
+            .find(|unit| unit.unit == "NetworkManager.service")
+            .unwrap();
+        assert_eq!(manager.load_state.as_deref(), Some("loaded"));
+        assert_eq!(manager.active_state.as_deref(), Some("inactive"));
+        assert_eq!(manager.sub_state.as_deref(), Some("dead"));
+    }
+
+    #[test]
     fn disabled_optional_service_source_is_skipped_without_partial_outcome() {
         let inspector = Inspector {
             platform: Arc::new(FakePlatform::fixture()),
@@ -773,5 +1072,15 @@ mod tests {
             .routes
             .iter()
             .all(|route: &Route| route.device.as_deref() == Some("eth0")));
+        assert_eq!(
+            result
+                .snapshot
+                .scope
+                .as_ref()
+                .unwrap()
+                .interface_filter
+                .as_deref(),
+            Some("eth0")
+        );
     }
 }
