@@ -64,15 +64,16 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: implementation started.** The first additive detailed snapshot-diagnosis slice covers `DNS001`, with confidence metadata and field-level references tied to the snapshot's resolver provenance. Broader rule coverage and platform validation remain open.
+**Status: implementation in progress.** The detailed snapshot-diagnosis API now covers the four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, and the rule catalog are implemented. Fixture expansion and live platform validation remain open.
 
-- [ ] Inventory current diagnostic rules and publish a rule catalog containing stable code, intent, severity, confidence criteria, required collectors, evidence, exclusions, and known limitations.
-- [x] Add the first additive structured finding API for `DNS001`, with confidence separate from severity, field paths/observed values, and references to validated snapshot evidence; preserve the legacy `Finding` and compatibility entry points.
-- [ ] Extend detailed findings to the remaining rules only when each rule has complete, unambiguous source coverage and a resolvable evidence reference.
-- [ ] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
-- [ ] Preserve request scope in snapshots, including interface filtering, before detailed route-absence findings are enabled.
-- [x] Record the collector identity as the subject of newly generated evidence records while retaining compatibility with older snapshots that omit the subject.
-- [ ] Add fixtures for NetworkManager, systemd-networkd, resolver managers, unusual `resolv.conf` layouts, policy-routing selectors/tables, VPN-related interfaces/routes/services, and non-systemd hosts.
+- [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
+- [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
+- [x] Keep confidence separate from severity and validate evidence IDs, collector ownership, field paths, and observed values against the supplied snapshot.
+- [x] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, failed, cancelled, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
+- [x] Preserve request scope in snapshots; unknown and interface-filtered scopes suppress host-wide route-absence findings.
+- [x] Record the collector identity as the subject of newly generated collector evidence records while retaining compatibility with older snapshots that omit the subject.
+- [x] Add an individual evidence record for each structured collection issue.
+- [ ] Expand NetworkManager, systemd-networkd, resolver-manager, unusual `resolv.conf`, policy-routing, VPN-related, and non-systemd fixtures; keep claims limited to modelled observations.
 - [ ] Add optional Linux integration tests using disposable network namespaces or VMs; tests must never alter the maintainer's active network configuration.
 - [ ] Validate at least one additional systemd distribution and one non-systemd environment before claiming broader platform support.
 - [ ] Document the exact tested matrix, prerequisites, skipped checks, and known limitations.
