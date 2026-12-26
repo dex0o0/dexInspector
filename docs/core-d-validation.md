@@ -19,7 +19,7 @@ Do not describe an environment as supported merely because the project compiles 
 
 The `Snapshot` stores evidence records with stable IDs, source kinds, optional subjects, observation timestamps, and descriptions. New collector summaries identify their collector in `subject`; new structured collection issues receive individual `CollectionIssue` evidence records. Legacy evidence without a subject remains supported through the stable collector evidence ID convention.
 
-The detailed API adds `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)` while preserving the legacy `Finding` and compatibility functions. References carry an evidence ID, collector, report/issue field path, and observed value. `DetailedFinding::validate_against` validates the snapshot, evidence ID, collector ownership, path, and current value.
+The detailed API adds `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)` while preserving the legacy `Finding` and compatibility functions. Each finding stores its source `RunId`; references carry an evidence ID, collector, report/issue field path, and observed value. `DetailedFinding::validate_against` first requires the exact source run ID, then validates the snapshot, evidence ID, collector ownership, path, and current value.
 
 Snapshot request scope is retained in the optional `Snapshot.scope` field. New snapshots distinguish an unfiltered run from an interface-filtered run. Old serialized snapshots deserialize with unknown scope and cannot produce host-wide route-absence findings. Snapshot comparison also suppresses interface/address/route changes when either scope is unknown or the two scopes differ, and records the omission reason.
 
@@ -49,7 +49,7 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] `DNS001`: require a complete resolver collector or the single known `DNS_NAMESERVERS_EMPTY` partial outcome, zero item count, consistent structured issue metadata, and resolver provenance. The known partial case is medium confidence.
 - [x] `ROUTE001-IPV4` and `ROUTE001-IPV6`: require a complete address collector, a known unfiltered scope, and family-complete route coverage. A partial route collector may support one family only when the recorded failure is isolated to the other family.
 - [x] `INSPECT001`: require every included quality issue to have a collector identity and a matching issue evidence record; `DNS_NAMESERVERS_EMPTY` is excluded only when it is represented by an emitted `DNS001`; if DNS prerequisites are inconsistent, the issue remains eligible for `INSPECT001` when its issue provenance is valid.
-- [x] Validate each evidence reference against the same snapshot, including identifier, collector, field path, and current observed value.
+- [x] Bind each detailed finding to the source snapshot `RunId` and validate every evidence reference against that exact run, including identifier, collector, field path, and current observed value.
 - [x] Retain optional request scope. Filtered or unknown scope suppresses route-absence findings; old JSON without the field remains readable.
 - [x] Make offline comparison request-scope aware: interface, address, and route entities are compared only for matching known scopes; mismatches and unknown legacy scopes are explicit omissions.
 - [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` API.
