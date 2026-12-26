@@ -34,10 +34,7 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
         match run_command("ip", &["-j", family_arg, "route", "show", "table", "all"]) {
             Ok(output) => match parse_routes(&output, family_name) {
                 Ok(mut found) => routes.append(&mut found),
-                Err(error) => diagnostics.push(warning(
-                    format!("routes_{family_name}"),
-                    error,
-                )),
+                Err(error) => diagnostics.push(warning(format!("routes_{family_name}"), error)),
             },
             Err(error) => diagnostics.push(warning(format!("routes_{family_name}"), error)),
         }
@@ -55,7 +52,9 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
 
     if let Some(name) = interface_filter {
         if !interfaces.iter().any(|interface| interface.name == name) {
-            return Err(format!("interface '{name}' was not found under {SYSFS_NET}"));
+            return Err(format!(
+                "interface '{name}' was not found under {SYSFS_NET}"
+            ));
         }
         interfaces.retain(|interface| interface.name == name);
         routes.retain(|route| route.device.as_deref() == Some(name));
@@ -84,15 +83,18 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
 }
 
 fn discover_interfaces(diagnostics: &mut Vec<Diagnostic>) -> Result<Vec<NetworkInterface>, String> {
-    let entries = fs::read_dir(SYSFS_NET)
-        .map_err(|error| format!("cannot read {SYSFS_NET}: {error}"))?;
+    let entries =
+        fs::read_dir(SYSFS_NET).map_err(|error| format!("cannot read {SYSFS_NET}: {error}"))?;
     let mut interfaces = Vec::new();
 
     for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                diagnostics.push(warning("interfaces", format!("could not read an entry: {error}")));
+                diagnostics.push(warning(
+                    "interfaces",
+                    format!("could not read an entry: {error}"),
+                ));
                 continue;
             }
         };
@@ -117,7 +119,9 @@ fn discover_interfaces(diagnostics: &mut Vec<Diagnostic>) -> Result<Vec<NetworkI
 
     interfaces.sort_by(|left, right| left.name.cmp(&right.name));
     if interfaces.is_empty() {
-        return Err(format!("no network interfaces were found under {SYSFS_NET}"));
+        return Err(format!(
+            "no network interfaces were found under {SYSFS_NET}"
+        ));
     }
 
     Ok(interfaces)
@@ -138,16 +142,13 @@ where
 }
 
 fn run_command(program: &str, args: &[&str]) -> Result<String, String> {
-    let output = Command::new(program)
-        .args(args)
-        .output()
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                format!("'{program}' was not found; install the package that provides it (iproute2)")
-            } else {
-                format!("could not run '{program}': {error}")
-            }
-        })?;
+    let output = Command::new(program).args(args).output().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            format!("'{program}' was not found; install the package that provides it (iproute2)")
+        } else {
+            format!("could not run '{program}': {error}")
+        }
+    })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
@@ -164,8 +165,8 @@ fn run_command(program: &str, args: &[&str]) -> Result<String, String> {
 }
 
 fn parse_ip_addresses(input: &str) -> Result<BTreeMap<String, Vec<InterfaceAddress>>, String> {
-    let document: Value =
-        serde_json::from_str(input).map_err(|error| format!("invalid 'ip address' JSON: {error}"))?;
+    let document: Value = serde_json::from_str(input)
+        .map_err(|error| format!("invalid 'ip address' JSON: {error}"))?;
     let entries = document
         .as_array()
         .ok_or_else(|| "'ip address' JSON did not contain an array".to_owned())?;
