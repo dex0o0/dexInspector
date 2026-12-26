@@ -64,11 +64,14 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: next milestone; implementation has not started.** Core D hardens the conclusions DexInspector makes and proves the collector behavior in more than one Linux environment.
+**Status: implementation started.** The first additive detailed snapshot-diagnosis slice covers `DNS001`, with confidence metadata and field-level references tied to the snapshot's resolver provenance. Broader rule coverage and platform validation remain open.
 
 - [ ] Inventory current diagnostic rules and publish a rule catalog containing stable code, intent, severity, confidence criteria, required collectors, evidence, exclusions, and known limitations.
-- [ ] Add an additive structured finding API that links each finding to validated snapshot evidence IDs and exposes confidence separately from severity; retain the existing `Finding` and compatibility entry points unless a deliberate breaking release is approved.
+- [x] Add the first additive structured finding API for `DNS001`, with confidence separate from severity, field paths/observed values, and references to validated snapshot evidence; preserve the legacy `Finding` and compatibility entry points.
+- [ ] Extend detailed findings to the remaining rules only when each rule has complete, unambiguous source coverage and a resolvable evidence reference.
 - [ ] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
+- [ ] Preserve request scope in snapshots, including interface filtering, before detailed route-absence findings are enabled.
+- [x] Record the collector identity as the subject of newly generated evidence records while retaining compatibility with older snapshots that omit the subject.
 - [ ] Add fixtures for NetworkManager, systemd-networkd, resolver managers, unusual `resolv.conf` layouts, policy-routing selectors/tables, VPN-related interfaces/routes/services, and non-systemd hosts.
 - [ ] Add optional Linux integration tests using disposable network namespaces or VMs; tests must never alter the maintainer's active network configuration.
 - [ ] Validate at least one additional systemd distribution and one non-systemd environment before claiming broader platform support.
@@ -189,7 +192,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; evidence linkage, confidence metadata, broader rule fixtures, and downstream schema guidance are Core D work.**
+**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D has begun adding evidence-linked detailed findings and explicit confidence. Broader rule coverage, fixtures, and downstream schema guidance remain.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
