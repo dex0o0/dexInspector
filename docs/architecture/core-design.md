@@ -1,6 +1,6 @@
 # DexInspector Core Design
 
-**Status: Core A, Core B, and Core C are implemented on `master`; Core D implementation is in progress.** The detailed snapshot-diagnosis API now covers DNS, IPv4/IPv6 route absence, and collection-quality findings. It includes confidence, exact field-value references, request scope, and per-issue provenance. Arch Linux real-host validation has been performed; cross-distribution and non-systemd live validation remain open.
+**Status: Core A–C are implemented; Core D's diagnostic implementation and primary validation harness are in place.** The detailed snapshot-diagnosis API covers DNS, IPv4/IPv6 route absence, and collection-quality findings with confidence, exact field-value references, request scope, and per-issue provenance. Live validation passed on the maintainer's Arch Linux host and an Ubuntu 24.04.5 LTS systemd VM. An Alpine 3.22 no-systemd container smoke test also passed, but a real OpenRC host/VM and live NetworkManager, ConnMan, and openresolv resolver arrangements remain open.
 
 **Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, provenance records, and validated JSON deserialization are implemented in `src/api.rs`.
 
@@ -209,7 +209,7 @@ Testing is organized around boundaries rather than only around the happy path on
 - **Engine tests:** selected collectors, partial failures, event order, cancellation, stable result ordering, and fatal versus recoverable errors.
 - **Diagnostics tests:** one fixture per rule, including unavailable evidence and intentional unusual configurations.
 - **Linux integration tests:** optional tests using disposable network namespaces/VMs; never mutate the developer's active host networking as a test shortcut.
-- **Distribution matrix:** current live validation is Arch Linux; add at least one other systemd distribution and one non-systemd environment before declaring broader support. The current `ubuntu-latest` CI runner is not counted as live distro validation.
+- **Distribution matrix:** live host/VM validation includes Arch Linux and Ubuntu 24.04.5 LTS (systemd). Alpine 3.22 passed as a no-systemd container smoke test, not as an OpenRC host. A real non-systemd/OpenRC host or VM and additional manager-specific resolver arrangements are still required before claiming broader support.
 
 No ordinary unit test should require internet access, root, a running GUI, or a particular live network layout.
 
@@ -266,7 +266,7 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core D — Diagnostic coverage and platform validation
 
-**Status: implementation in progress.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules. The detailed API covers all four existing rule codes; environment-specific fixtures, isolated integration, and cross-distribution live validation remain open.
+**Status: implementation and primary smoke validation are in place; platform-specific validation remains open.** Core D strengthens diagnostic quality rather than adding speculative rules. The detailed API covers all four existing rule codes; fixtures and the isolated namespace integration are implemented. The namespace run passed on Arch Linux; live smoke tests passed on Ubuntu 24.04.5 LTS (systemd) and in an Alpine 3.22 no-systemd container. Additional resolver-manager host coverage and a real OpenRC host/VM remain open.
 
 #### D1. Evidence-linked findings and confidence
 
@@ -286,7 +286,7 @@ Snapshots now retain optional `SnapshotScope`. A known unfiltered scope is disti
 
 #### D2. Rule contracts and catalog
 
-The implemented rule contract is published in [diagnostic-rules.md](diagnostic-rules.md), including stable codes, category, severity, confidence, source prerequisites, evidence paths, suppression conditions, exclusions, and recommendations.
+The implemented rule contract is published in [diagnostic-rules.md](../diagnostics/diagnostic-rules.md), including stable codes, category, severity, confidence, source prerequisites, evidence paths, suppression conditions, exclusions, and recommendations.
 
 - `DNS001`: no nameserver entries were observed in an available resolver source. This is informational and does not establish that DNS resolution is broken.
 - `ROUTE001-IPV4` / `ROUTE001-IPV6`: a global address was observed but no default route for that family was found in the collected tables. This may be intentional, including LAN-only or policy-routed configurations.
@@ -303,7 +303,7 @@ The current Core D fixtures cover:
 - [x] policy-routing fields for source/destination prefixes, fwmark/fwmask, UID ranges, input/output interfaces, protocol, alternate tables, action values (lookup/unreachable/goto/blackhole), goto targets, and suppress-prefix-length selectors across IPv4 and IPv6 fixtures.
 - [x] tunnel-style interface/address/route shapes such as `wg0` and `tun0`. These fixtures prove that the generic models parse those shapes; they do not claim comprehensive VPN detection or ownership.
 - [x] Add fixtures for missing and unreadable resolver sources, empty files, multiple nameservers, duplicate removal, search domains, and resolver options.
-- [ ] Validate manager-specific live resolver arrangements and additional cross-manager combinations on real hosts/VMs.
+- [ ] Validate live NetworkManager, ConnMan, and openresolv resolver arrangements and additional cross-manager combinations on real hosts/VMs. `systemd-resolved` is live-tested on Ubuntu 24.04.5 LTS.
 
 Only observations represented by the current platform sources and public models may be claimed. A fixture validates the parser/model contract, not the behavior of a real manager on a particular distribution.
 
@@ -312,10 +312,12 @@ Only observations represented by the current platform sources and public models 
 - [x] Add an opt-in Linux integration test in `tests/netns.rs`. It creates a disposable namespace, raises loopback, adds a dummy interface and test-only address/default route inside that namespace, verifies a kernel route lookup, removes the route inside the namespace, and validates the detailed `ROUTE001-IPV4` evidence. It does not change host routes or DNS.
 - [x] Add cleanup through a namespace guard and explicit skip reasons when iproute2, non-interactive sudo, or namespace creation is unavailable.
 - [x] Expose the integration test through a separate manual GitHub Actions `workflow_dispatch` input named `run_netns_integration`; normal core tests remain rootless and do not run it.
-- [ ] Record a successful integration run on a runner that provides network namespace capabilities.
-- [ ] Live-test at least one additional systemd distribution and one non-systemd environment.
+- [x] Record a successful privileged namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
+- [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS GitHub-hosted VM (2026-12-26).
+- [x] Add a no-systemd smoke run inside an Alpine Linux v3.22 container (2026-12-26); this does not count as an OpenRC host test.
+- [ ] Live-test a real non-systemd/OpenRC host or VM.
 
-The current live validation baseline is Arch Linux on the maintainer's machine. GitHub Actions runs formatting, Clippy, and unit/integration-test compilation on `ubuntu-latest`; this does not prove every live Ubuntu networking configuration is supported. Add exact distribution, release, kernel, service manager, test date, and result to the validation matrix before making broader compatibility claims.
+Recorded live validation: Arch Linux on the maintainer's host (kernel `7.3.11-arch1-2`; all seven collectors complete; zero collection issues; systemd detected; resolver ownership correctly remains unknown for a regular `/etc/resolv.conf` without a recognized target). Ubuntu 24.04.5 LTS on a GitHub-hosted VM passed with systemd and `systemd-resolved` recognized. Alpine Linux v3.22 passed inside a container with no systemd detected and service discovery marked `Unsupported`; this is not evidence of OpenRC host support. See the detailed environment matrix in [core-d-validation.md](../validation/core-d-validation.md).
 
 **Exit gate:** no high-confidence finding is produced from unavailable or ambiguous evidence; every detailed finding has valid evidence references and documented confidence criteria; fixture and isolated integration tests pass; and every environment described as validated has a recorded result in the validation matrix.
 

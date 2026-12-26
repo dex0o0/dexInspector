@@ -64,7 +64,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: implementation in progress.** The detailed snapshot-diagnosis API covers all four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, the rule catalog, resolver read-failure/multi-entry fixtures, policy-rule action/IPv6 fixtures, and an opt-in disposable namespace integration harness are implemented. The privileged namespace integration now passes on the maintainer's Arch Linux host (2026-12-26). The live harness passed on Ubuntu 24.04.5 LTS (systemd + systemd-resolved) and in an Alpine 3.22 no-systemd container. The Arch namespace test is also recorded as passed. NetworkManager, ConnMan, and openresolv live resolver hosts plus a real Alpine/OpenRC VM/host remain open.
+**Status: implementation complete; cross-manager and non-systemd host validation remain in progress.** The detailed snapshot-diagnosis API covers all four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, the rule catalog, resolver read-failure/multi-entry fixtures, policy-rule action/IPv6 fixtures, and an opt-in disposable namespace integration harness are implemented. The privileged namespace integration now passes on the maintainer's Arch Linux host (2026-12-26). The live harness passed on Ubuntu 24.04.5 LTS (systemd + systemd-resolved) and in an Alpine 3.22 no-systemd container. The Arch namespace test is also recorded as passed. NetworkManager, ConnMan, and openresolv live resolver hosts plus a real Alpine/OpenRC VM/host remain open.
 
 - [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
 - [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
@@ -81,9 +81,9 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 - [x] Record a successful privileged namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
 - [x] Record a successful Ubuntu 24.04.5 LTS systemd-VM smoke run in CI (2026-12-26; all seven collectors complete; `systemd-resolved` detected).
 - [ ] Validate a real non-systemd/OpenRC VM or host before claiming non-systemd platform support. Alpine Linux v3.22 container smoke passed (2026-12-26), but does not satisfy this live-host item.
-- [x] Document the tested matrix, prerequisites, and limitations in `docs/core-d-validation.md`; append live CI/host results as they pass.
+- [x] Document the tested matrix, prerequisites, and limitations in `docs/validation/core-d-validation.md`; append live CI/host results as they pass.
 
-**Exit gate:** every emitted high-confidence finding has direct, complete, unambiguous evidence; rules with incomplete prerequisites are suppressed or explicitly indeterminate; fixture and integration coverage passes for every environment listed as validated. See [Core D validation plan](docs/core-d-validation.md).
+**Exit gate:** every emitted high-confidence finding has direct, complete, unambiguous evidence; rules with incomplete prerequisites are suppressed or explicitly indeterminate; fixture and integration coverage passes for every environment listed as validated. See [Core D validation plan](docs/validation/core-d-validation.md) and the [documentation index](docs/README.md).
 
 ## Baseline — CLI network inspection
 
@@ -198,7 +198,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D now adds detailed evidence-linked findings, explicit confidence, request scope, individual issue provenance, resolver and policy-rule fixtures, and opt-in namespace integration. Live manager-specific resolver validation and a real OpenRC host/VM remain; the Arch namespace run is recorded, and Ubuntu/Alpine smoke jobs are pending CI.**
+**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D adds detailed evidence-linked findings, explicit confidence, request scope, issue provenance, expanded fixtures, and isolated namespace integration. The Arch namespace run and Arch/Ubuntu live platform tests have passed; Alpine's no-systemd container smoke test has passed. NetworkManager, ConnMan, and openresolv live resolver arrangements plus a real OpenRC host/VM remain.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
@@ -208,7 +208,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
 - [x] Add parser/model fixtures for NetworkManager/systemd unit state, resolver-manager target families, policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
-- [ ] Expand resolver-file edge cases and validate manager-specific behavior on additional live distributions.
+- [ ] Validate manager-specific resolver behavior on additional live hosts; resolver-file edge-case fixtures are already implemented.
 - [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
 - [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
 

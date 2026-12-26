@@ -15,8 +15,8 @@
     <a href="#quick-start">Quick start</a> ·
     <a href="#rust-library">Rust library</a> ·
     <a href="#releases">Releases</a> ·
-    <a href="docs/core-d-validation.md">Core D validation plan</a> ·
-    <a href="docs/diagnostic-rules.md">Diagnostic rule catalog</a>
+    <a href="docs/README.md">Documentation</a> ·
+    <a href="docs/validation/core-d-validation.md">Core D validation</a>
   </p>
 </div>
 
@@ -24,7 +24,7 @@
 
 > **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
 
-**Development status:** Core A, B, and C are implemented on `master`. Core D now includes a detailed, offline snapshot-diagnostics API for DNS, IPv4/IPv6 route absence, and collection quality. Findings carry explicit confidence and validated field-to-evidence references; request scope is retained so filtered or legacy snapshots cannot trigger host-wide route-absence claims. Resolver read-failure and multi-entry fixtures, full policy-rule action parsing fixtures, and an opt-in namespace integration harness are included. The privileged namespace test passed on the maintainer's Arch Linux host on 2026-12-26. The live platform/resolver harness now passes on Ubuntu 24.04.5 LTS with systemd-resolved and on an Alpine 3.22 no-systemd container. A real Alpine/OpenRC host and live NetworkManager, ConnMan, and openresolv resolver hosts remain to be validated. See the [roadmap](ROADMAP.md), [core design](docs/core-design.md), [diagnostic rule catalog](docs/diagnostic-rules.md), and [Core D validation plan](docs/core-d-validation.md).
+**Development status:** Core A, B, and C are implemented on `master`. Core D now includes a detailed, offline snapshot-diagnostics API for DNS, IPv4/IPv6 route absence, and collection quality. Findings carry explicit confidence and validated field-to-evidence references; request scope is retained so filtered or legacy snapshots cannot trigger host-wide route-absence claims. Resolver read-failure and multi-entry fixtures, full policy-rule action parsing fixtures, and an opt-in namespace integration harness are included. The privileged namespace test passed on the maintainer's Arch Linux host on 2026-12-26. The live platform/resolver harness now passes on Ubuntu 24.04.5 LTS with systemd-resolved and on an Alpine 3.22 no-systemd container. A real Alpine/OpenRC host and live NetworkManager, ConnMan, and openresolv resolver hosts remain to be validated. See the [roadmap](ROADMAP.md), [core design](docs/architecture/core-design.md), [diagnostic rule catalog](docs/diagnostics/diagnostic-rules.md), and [Core D validation plan](docs/validation/core-d-validation.md).
 
 DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can ask the kernel which route it would use for a destination and run conservative, evidence-based checks against the collected snapshot — without adding routes, changing DNS, or touching firewall rules.
 
@@ -42,7 +42,7 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **Route explanation** | Kernel-backed IPv4/IPv6 lookups with optional source address, UID, firewall mark, input interface, and output interface selectors. |
 | **Diagnostics** | Conservative observations for empty observed nameserver lists, global addresses without an observed default route, and incomplete snapshots. Findings are not connectivity tests or automatic repair instructions. |
 
-The detailed `diagnose_snapshot_detailed(&Snapshot)` API now covers `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. It separates confidence from severity, includes field paths and observed values, and validates each reference against evidence in the same snapshot. When its evidence is complete, the empty-nameserver observation is represented by `DNS001` and not duplicated as an inspection-quality warning; inconsistent DNS metadata remains visible through `INSPECT001` when provenance is available. Route-absence findings require known, unfiltered request scope and complete coverage for the relevant address family. See the [rule catalog](docs/diagnostic-rules.md) for prerequisites, exclusions, and confidence semantics.
+The detailed `diagnose_snapshot_detailed(&Snapshot)` API now covers `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. It separates confidence from severity, includes field paths and observed values, and validates each reference against evidence in the same snapshot. When its evidence is complete, the empty-nameserver observation is represented by `DNS001` and not duplicated as an inspection-quality warning; inconsistent DNS metadata remains visible through `INSPECT001` when provenance is available. Route-absence findings require known, unfiltered request scope and complete coverage for the relevant address family. See the [rule catalog](docs/diagnostics/diagnostic-rules.md) for prerequisites, exclusions, and confidence semantics.
 
 ### One core, three ways to use it
 
@@ -262,14 +262,14 @@ Use the service manager and resolver owner that actually match the target. The t
 ## Project status
 
 - **Core A–C:** implemented on `master`; typed contracts, seven collectors, bounded Linux execution, cancellation, partial snapshots, selector-aware route queries, offline snapshot comparison, and offline snapshot diagnosis are available in the repository source.
-- **Core D:** detailed findings cover all four legacy rule codes with confidence and validated evidence references. Request scope, issue-level provenance, scope-aware snapshot comparison, resolver read-failure/multi-entry fixtures, expanded policy-routing action/IPv6 fixtures, and an opt-in disposable namespace integration test are included. The privileged namespace test has passed on the maintainer's Arch Linux host. The live platform/resolver harness is available, with Ubuntu 24.04 systemd-VM and Alpine 3.22 no-systemd-container smoke jobs added to CI. Manager-specific resolver hosts and a real non-systemd/OpenRC VM remain open.
-- **Live platform validation:** the maintainer has run the full seven-collector inspection on Arch Linux. This is one real-host validation, not a claim of broad distribution support.
+- **Core D:** detailed findings cover all four legacy rule codes with confidence and validated evidence references. The privileged namespace test passed on Arch Linux; live platform tests passed on Arch Linux and Ubuntu 24.04.5 LTS; Alpine 3.22 passed the no-systemd container smoke test. NetworkManager, ConnMan, and openresolv live resolver arrangements plus a real non-systemd/OpenRC host or VM remain open.
+- **Live platform validation:** the maintainer's Arch Linux run (kernel `7.3.11-arch1-2`) completed all seven collectors with zero collection issues. Its regular `/etc/resolv.conf` had two nameservers but no recognized ownership evidence, so `owner_hint` correctly remained `unknown`; the ownership collector still completed successfully. Ubuntu 24.04.5 LTS also passed on a systemd VM with `systemd-resolved` identified at high confidence. Alpine 3.22 passed as a no-systemd container smoke test, but that is not OpenRC host validation.
 - **CI:** GitHub Actions live platform smoke jobs passed on Ubuntu 24.04.5 (systemd VM, `systemd-resolved`) and Alpine 3.22 (no-systemd container). The Alpine container job is not a substitute for a live OpenRC host; the standard format/Clippy/core/GUI test job is tracked separately in PR CI.
 - **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented; substantial UI/UX redesign remains deferred until Core A–D exit gates are accepted.
 - **Tagged binaries and Rust library:** v0.1.0 is published for Linux x86_64 and on crates.io. That published version predates the current interactive-core and diagnostics APIs.
 - **Network controller:** not implemented. Any future configuration-changing controller remains separate from this read-only core and requires its own safety design.
 
-See the [roadmap](ROADMAP.md), [architecture notes](docs/architecture.md), and [Core D validation plan](docs/core-d-validation.md) for implementation boundaries and validation status.
+See the [roadmap](ROADMAP.md), [architecture notes](docs/architecture/architecture.md), and [Core D validation plan](docs/validation/core-d-validation.md) for implementation boundaries and validation status.
 
 ## License
 

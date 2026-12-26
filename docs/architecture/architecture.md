@@ -8,7 +8,7 @@ The current implementation consists of a reusable Rust inspection engine, a ligh
 
 ## Target core architecture
 
-The target design for the complete interactive application is specified in [core-design.md](core-design.md). The implemented engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, ordered lifecycle/progress/issue events, partial snapshots, selector-aware route queries, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Core D now adds detailed findings for DNS, IPv4/IPv6 route absence, and collection quality, with explicit confidence and validated field-to-evidence references. Request scope governs both route-absence diagnostics and scope-sensitive snapshot comparison; individual collection-issue provenance is retained. Broader fixture and live platform validation remain open.
+The target design for the complete interactive application is specified in [core-design.md](core-design.md). The implemented engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, ordered lifecycle/progress/issue events, partial snapshots, selector-aware route queries, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Core D now adds detailed findings for DNS, IPv4/IPv6 route absence, and collection quality, with explicit confidence and validated field-to-evidence references. Request scope governs both route-absence diagnostics and scope-sensitive snapshot comparison; individual collection-issue provenance is retained. The fixture matrix is in place. Live validation now includes the maintainer's Arch Linux host, an Ubuntu 24.04.5 LTS systemd VM, and an Alpine 3.22 no-systemd container smoke test. Manager-specific resolver hosts and a real non-systemd/OpenRC host remain open.
 
 The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
 
@@ -116,11 +116,11 @@ A source may be unavailable or partially readable. Such cases are represented as
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, Clippy, and tests for both the root package and optional GTK4 package on GitHub Actions `ubuntu-latest`. The Core D fixtures cover detailed rule evidence, service states, resolver target families, policy-routing selectors, tunnel-style interface/route shapes, and non-systemd degradation. A separate manual workflow input can run the namespace integration test when the runner has the required privileges. A successful privileged namespace execution and cross-distribution live validation are still to be recorded.
+The repository CI workflow checks formatting, Clippy, and tests for both the root package and optional GTK4 package on GitHub Actions `ubuntu-latest`. The Core D fixtures cover detailed rule evidence, service states, resolver target families, policy-routing selectors, tunnel-style interface/route shapes, and non-systemd degradation. A separate manual workflow input can run the namespace integration test when the runner has the required privileges. The privileged disposable-namespace integration has passed on the maintainer's Arch Linux host. Live smoke validation has also passed on Ubuntu 24.04.5 LTS (systemd) and inside an Alpine 3.22 container (no systemd).
 
-The maintainer has run the full seven-collector inspection on Arch Linux, with all collectors reporting complete and no collection issues in the observed run. This is a successful Arch smoke test, not a multi-distribution support claim. The CI runner's Ubuntu environment is not counted as live distro validation. No live non-systemd environment or disposable namespace/VM integration matrix is yet recorded.
+The maintainer's Arch Linux live run (kernel `7.3.11-arch1-2`, 2026-12-26) completed all seven collectors with zero collection issues. Its regular `/etc/resolv.conf` contained two nameservers, but no recognized resolver ownership evidence was present, so `owner_hint` correctly remained `unknown`; DNS ownership collection itself completed successfully. The Ubuntu 24.04.5 LTS GitHub-hosted VM also passed with systemd and `systemd-resolved` recognized at high confidence. Alpine 3.22 passed inside a container with service discovery explicitly `Unsupported` and the remaining six collectors complete; this is not an OpenRC host test. The disposable namespace integration passed separately on Arch.
 
-Core D validation work is tracked in [core-d-validation.md](core-d-validation.md). The default CI workflow runs format/Clippy/tests on `ubuntu-latest`; an opt-in manual `workflow_dispatch` job runs the disposable namespace integration harness. Each environment must be labelled as fixture-tested, CI-tested, or live-tested; those levels are not interchangeable.
+Core D validation work is tracked in [core-d-validation.md](../validation/core-d-validation.md). The default CI workflow runs format/Clippy/tests on `ubuntu-latest`; an opt-in manual `workflow_dispatch` job runs the disposable namespace integration harness. Each environment must be labelled as fixture-tested, CI-tested, or live-tested; those levels are not interchangeable.
 
 ## Roadmap
 
@@ -142,7 +142,7 @@ Core D validation work is tracked in [core-d-validation.md](core-d-validation.md
 - Destination-only IPv4/IPv6 route explanation.
 - Read-only safety boundary.
 
-Core D now includes the detailed finding contract, request-scope provenance, issue-level evidence, expanded service/resolver/policy-routing/tunnel-shape fixtures, and an opt-in disposable-namespace integration test with a manual GitHub Actions entry point. Remaining work is additional resolver-layout coverage, recording an actual privileged namespace run, and live validation on another systemd distribution and a non-systemd environment. Major UI refinement remains deferred until Core D's exit gate is met.
+Core D now includes the detailed finding contract, request-scope provenance, issue-level evidence, expanded service/resolver/policy-routing/tunnel-shape fixtures, and an opt-in disposable-namespace integration test with a manual GitHub Actions entry point. Remaining work is live validation for NetworkManager, ConnMan, and openresolv resolver arrangements, plus a real non-systemd/OpenRC host or VM. Ubuntu systemd and Alpine container smoke checks are already recorded. Major UI refinement remains deferred until Core D's exit gate is met.
 
 ### Milestone 4 — Validation and distribution
 
@@ -150,7 +150,7 @@ Core D now owns additional distribution and service-manager validation, resolver
 
 ### Milestone 5 — Read-only diagnostics
 
-The pure rule engine, CLI command, and GTK4 Diagnostics view are implemented. The detailed snapshot API now covers all current stable rule codes: `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. Route absence is emitted only for unfiltered snapshots with complete coverage for the relevant family. Findings are observations, not definitive connectivity tests. See [diagnostic-rules.md](diagnostic-rules.md).
+The pure rule engine, CLI command, and GTK4 Diagnostics view are implemented. The detailed snapshot API now covers all current stable rule codes: `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. Route absence is emitted only for unfiltered snapshots with complete coverage for the relevant family. Findings are observations, not definitive connectivity tests. See [diagnostic-rules.md](../diagnostics/diagnostic-rules.md).
 
 ### Milestone 6 — Explicit network controller
 
