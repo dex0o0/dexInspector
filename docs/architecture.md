@@ -116,11 +116,11 @@ A source may be unavailable or partially readable. Such cases are represented as
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes tests for both the root package and optional GTK4 package. The workflow currently runs on GitHub Actions `ubuntu-latest`. It covers parser behavior, route lookup handling, resolver ownership (including relative symlinks), service-status parsing, diagnostic fixtures, fake-platform complete/partial/selective/timed-out/cancelled runs, bounded-output/cancellation behavior, GUI helpers, and public API compilation. Core A–C and the PR #18 event-order follow-up have passed the combined Core/GUI checks; PR #18 run `51948319443` is the latest recorded CI baseline for this documentation update.
+The repository CI workflow checks formatting, Clippy, and tests for both the root package and optional GTK4 package on GitHub Actions `ubuntu-latest`. The Core D fixtures cover detailed rule evidence, service states, resolver target families, policy-routing selectors, tunnel-style interface/route shapes, and non-systemd degradation. A separate manual workflow input can run the namespace integration test when the runner has the required privileges. A successful privileged namespace execution and cross-distribution live validation are still to be recorded.
 
 The maintainer has run the full seven-collector inspection on Arch Linux, with all collectors reporting complete and no collection issues in the observed run. This is a successful Arch smoke test, not a multi-distribution support claim. The CI runner's Ubuntu environment is not counted as live distro validation. No live non-systemd environment or disposable namespace/VM integration matrix is yet recorded.
 
-Core D validation work is tracked in [core-d-validation.md](core-d-validation.md). Each environment must be labelled as fixture-tested, CI-tested, or live-tested; those levels are not interchangeable.
+Core D validation work is tracked in [core-d-validation.md](core-d-validation.md). The default CI workflow runs format/Clippy/tests on `ubuntu-latest`; an opt-in manual `workflow_dispatch` job runs the disposable namespace integration harness. Each environment must be labelled as fixture-tested, CI-tested, or live-tested; those levels are not interchangeable.
 
 ## Roadmap
 
@@ -142,7 +142,7 @@ Core D validation work is tracked in [core-d-validation.md](core-d-validation.md
 - Destination-only IPv4/IPv6 route explanation.
 - Read-only safety boundary.
 
-The remaining Core D work is broader manager/resolver/VPN/non-systemd fixture coverage, optional isolated namespace integration, and live validation on another systemd distribution and a non-systemd environment. Major UI refinement remains deferred until Core D's exit gate is met.
+Core D now includes the detailed finding contract, request-scope provenance, issue-level evidence, expanded service/resolver/policy-routing/tunnel-shape fixtures, and an opt-in disposable-namespace integration test with a manual GitHub Actions entry point. Remaining work is additional resolver-layout coverage, recording an actual privileged namespace run, and live validation on another systemd distribution and a non-systemd environment. Major UI refinement remains deferred until Core D's exit gate is met.
 
 ### Milestone 4 — Validation and distribution
 
