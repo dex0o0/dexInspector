@@ -332,12 +332,6 @@ fn diagnose_missing_default_route(
         ));
     }
 
-    let route_count = snapshot
-        .report
-        .routes
-        .iter()
-        .filter(|route| route.family == family)
-        .count();
     evidence.push(evidence_ref(
         route_evidence,
         CollectorId::Routes,
@@ -1020,6 +1014,17 @@ mod tests {
         assert!(matches!(
             detailed.validate_against(&dns_snapshot),
             Err(DetailedFindingValidationError::EvidenceCollectorMismatch(_))
+        ));
+
+        let mut detailed = diagnose_snapshot_detailed(&dns_snapshot)
+            .unwrap()
+            .into_iter()
+            .find(|item| item.code == "DNS001")
+            .unwrap();
+        detailed.evidence[1].observed_value = "[\"192.0.2.53\"]".into();
+        assert!(matches!(
+            detailed.validate_against(&dns_snapshot),
+            Err(DetailedFindingValidationError::EvidenceValueMismatch(_))
         ));
     }
 }
