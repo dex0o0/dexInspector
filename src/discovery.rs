@@ -696,6 +696,7 @@ mod tests {
         unreachable_route_error, unreachable_route_lookup, RouteLookupStatus,
     };
     use crate::model::Route;
+    use std::path::Path;
 
     #[test]
     fn parses_ipv4_and_ipv6_interface_addresses() {
