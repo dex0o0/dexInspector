@@ -9,7 +9,9 @@ The implementation deliberately favors a small synchronous CLI over a daemon, de
 ## Components
 
 - **CLI:** parses inspection and route-explanation commands and selects text or JSON output.
-- **Discovery:** reads link metadata from sysfs, address/route/policy-rule data from iproute2 JSON output, and resolver configuration from /etc/resolv.conf.
+- **Discovery:** reads link metadata from sysfs, address/route/policy-rule data from iproute2 JSON output, resolver configuration from /etc/resolv.conf, and optional service state from read-only systemctl queries.
+- **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
+- **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
 - **Model:** defines the versioned report structures shared by all output formats.
 - **Renderer:** prints a concise human-readable summary. JSON serialization uses the same model structures.
 
@@ -28,12 +30,16 @@ The discovery layer invokes ip with std::process::Command and fixed arguments. I
 | IPv6 policy rules | ip -j -6 rule show | Parse JSON |
 | Route lookup | ip -j -4/-6 route get ADDRESS | Ask the kernel to resolve a destination-only lookup |
 | DNS | /etc/resolv.conf | Parse nameserver/search/options directives |
+| Resolver ownership evidence | readlink/canonicalize on /etc/resolv.conf | Record symlink target and classify known resolver paths |
+| Network-manager state | systemctl show | Read known unit load/active/sub states when systemd is available |
+| Routing-helper state | systemctl show | Read optional routing-helper units, such as InterMux watcher |
+| Resolver-service state | systemctl show | Read known resolver unit load/active/sub states when systemd is available |
 
 Default routes are sorted before more-specific routes for human readability. This is presentation ordering only; it does not claim to reproduce the kernel's complete route-selection process.
 
 The route-explanation command delegates lookup to the kernel. It reports the returned route without attempting to infer a result from interface order, route metrics, or policy rules. The current query supplies only a destination; source address, firewall mark, UID, input interface, and other packet selectors are not specified. When the kernel reports `Network is unreachable` or `No route to host`, the command returns a normal lookup result with status `unreachable` and preserves the kernel message. Other command failures remain application errors.
 
-A source may be unavailable or partially readable. Such cases are represented as diagnostics; they should not discard otherwise valid information.
+A source may be unavailable or partially readable. Such cases are represented as diagnostics; they should not discard otherwise valid information. Service discovery is skipped when systemd is not detected. Only loaded units are included in the report. DNS ownership is a hint: recognized symlink targets are high-confidence evidence, a systemd-resolved loopback stub address is medium-confidence evidence, and all other cases remain unknown. An active service alone is never treated as proof of DNS ownership.
 
 ## Safety invariants
 
@@ -42,8 +48,10 @@ A source may be unavailable or partially readable. Such cases are represented as
 3. No privileged command or automatic privilege escalation is used.
 4. A missing optional data source produces a diagnostic rather than an attempted installation or repair.
 5. Route explanation uses the kernel's read-only lookup operation.
-6. Future mutation features must be isolated from discovery and designed with dry-run, explicit apply, state backup, and rollback.
-7. NetworkManager, systemd-networkd, firewalld/nftables, VPN clients, and third-party routing managers must be detected before any future rule-management feature is enabled.
+6. Service status is queried with systemctl show only; DexInspector never starts, stops, enables, disables, or reloads a service.
+7. DNS ownership is reported as evidence and confidence, not inferred from service activity alone.
+8. Future mutation features must be isolated from discovery and designed with dry-run, explicit apply, state backup, and rollback.
+9. NetworkManager, systemd-networkd, firewalld/nftables, VPN clients, and third-party routing managers must be detected before any future rule-management feature is enabled.
 
 ## Roadmap
 

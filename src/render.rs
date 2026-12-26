@@ -1,4 +1,7 @@
-use crate::model::{DiagnosticSeverity, PolicyRule, Report, RouteLookup, RouteLookupStatus};
+use crate::model::{
+    DiagnosticSeverity, DnsOwnership, NetworkServices, PolicyRule, Report, RouteLookup,
+    RouteLookupStatus, SystemdUnitStatus,
+};
 
 pub fn print_report(report: &Report) {
     println!("DexInspector — Linux network report");
@@ -84,10 +87,13 @@ pub fn print_report(report: &Report) {
         println!("  {}", format_policy_rule(rule));
     }
 
+    print_network_services(&report.network_services);
+
     println!("\nDNS ({})", report.dns.source);
     print_values("nameservers", &report.dns.nameservers);
     print_values("search domains", &report.dns.search_domains);
     print_values("options", &report.dns.options);
+    print_dns_ownership(&report.dns_ownership);
 
     if !report.diagnostics.is_empty() {
         println!("\nDIAGNOSTICS ({})", report.diagnostics.len());
@@ -103,6 +109,54 @@ pub fn print_report(report: &Report) {
     }
 
     println!("\nRead-only inspection: no network settings were changed.");
+}
+
+fn print_network_services(services: &NetworkServices) {
+    println!(
+        "\nNETWORK SERVICES (service manager: {})",
+        services.service_manager
+    );
+    print_service_group("network managers", &services.network_managers);
+    print_service_group("routing helpers", &services.routing_helpers);
+    print_service_group("resolver services", &services.resolver_services);
+}
+
+fn print_service_group(label: &str, services: &[SystemdUnitStatus]) {
+    println!("  {label}:");
+    if services.is_empty() {
+        println!("    no known service units loaded");
+        return;
+    }
+
+    for service in services {
+        println!(
+            "    {}: {} (load: {}, sub: {})",
+            service.unit,
+            service.active_state.as_deref().unwrap_or("unknown"),
+            service.load_state.as_deref().unwrap_or("unknown"),
+            service.sub_state.as_deref().unwrap_or("unknown")
+        );
+    }
+}
+
+fn print_dns_ownership(ownership: &DnsOwnership) {
+    println!("\nDNS OWNERSHIP ({})", ownership.resolver_file);
+    println!(
+        "  symlink: {}",
+        if ownership.is_symlink { "yes" } else { "no" }
+    );
+    if let Some(target) = &ownership.symlink_target {
+        println!("  link target: {target}");
+    }
+    if let Some(target) = &ownership.resolved_target {
+        println!("  resolved target: {target}");
+    }
+    println!(
+        "  owner hint: {} (confidence: {})",
+        ownership.owner_hint.as_deref().unwrap_or("unknown"),
+        ownership.confidence
+    );
+    println!("  evidence: {}", ownership.evidence);
 }
 
 pub fn print_route_explanation(result: &RouteLookup) {
