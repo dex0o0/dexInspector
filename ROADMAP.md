@@ -195,7 +195,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D has begun adding evidence-linked detailed findings and explicit confidence. Broader rule coverage, fixtures, and downstream schema guidance remain.**
+**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D now adds detailed evidence-linked findings, explicit confidence, request scope, individual issue provenance, and opt-in namespace integration. Additional resolver fixtures, a recorded privileged namespace run, and cross-distribution validation remain.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
