@@ -58,7 +58,12 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
             .iter()
             .filter(|interface| {
                 interface.addresses.iter().any(|address| {
-                    address.family == family && address.scope.as_deref() == Some("global")
+                    let family_matches = address.family == family
+                        || matches!(
+                            (family, address.family.as_str()),
+                            ("ipv4", "inet") | ("ipv6", "inet6")
+                        );
+                    family_matches && address.scope.as_deref() == Some("global")
                 })
             })
             .map(|interface| interface.name.as_str())
