@@ -112,7 +112,12 @@ impl PlatformCommand {
             ),
             Self::IpRuleShow(family) => (
                 "ip",
-                vec!["-j".into(), family_flag(*family).into(), "rule".into(), "show".into()],
+                vec![
+                    "-j".into(),
+                    family_flag(*family).into(),
+                    "rule".into(),
+                    "show".into(),
+                ],
             ),
             Self::IpRouteGet(destination) => (
                 "ip",
@@ -152,15 +157,41 @@ pub(crate) struct CommandOutput {
 /// Errors preserve the distinction needed for useful partial-collection reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PlatformError {
-    Io { operation: &'static str, path: String, message: String },
-    CommandNotFound { program: String },
-    PermissionDenied { program: String, message: String },
-    TimedOut { program: String, timeout_ms: u64 },
-    Cancelled { program: String },
-    OutputLimitExceeded { program: String, limit_bytes: usize },
-    CommandFailed { program: String, args: Vec<String>, status: Option<i32>, stderr: String },
-    InvalidUtf8 { program: String },
-    WorkerFailed { program: String },
+    Io {
+        operation: &'static str,
+        path: String,
+        message: String,
+    },
+    CommandNotFound {
+        program: String,
+    },
+    PermissionDenied {
+        program: String,
+        message: String,
+    },
+    TimedOut {
+        program: String,
+        timeout_ms: u64,
+    },
+    Cancelled {
+        program: String,
+    },
+    OutputLimitExceeded {
+        program: String,
+        limit_bytes: usize,
+    },
+    CommandFailed {
+        program: String,
+        args: Vec<String>,
+        status: Option<i32>,
+        stderr: String,
+    },
+    InvalidUtf8 {
+        program: String,
+    },
+    WorkerFailed {
+        program: String,
+    },
 }
 
 impl PlatformError {
@@ -185,9 +216,7 @@ impl PlatformError {
     pub(crate) fn is_unavailable(&self) -> bool {
         matches!(
             self,
-            Self::Io { .. }
-                | Self::CommandNotFound { .. }
-                | Self::PermissionDenied { .. }
+            Self::Io { .. } | Self::CommandNotFound { .. } | Self::PermissionDenied { .. }
         )
     }
 }
@@ -195,23 +224,47 @@ impl PlatformError {
 impl fmt::Display for PlatformError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io { operation, path, message } => {
+            Self::Io {
+                operation,
+                path,
+                message,
+            } => {
                 write!(formatter, "could not {operation} '{path}': {message}")
             }
             Self::CommandNotFound { program } => {
                 write!(formatter, "required command '{program}' was not found")
             }
             Self::PermissionDenied { program, message } => {
-                write!(formatter, "permission denied while running '{program}': {message}")
+                write!(
+                    formatter,
+                    "permission denied while running '{program}': {message}"
+                )
             }
-            Self::TimedOut { program, timeout_ms } => {
-                write!(formatter, "'{program}' exceeded its {timeout_ms} ms timeout")
+            Self::TimedOut {
+                program,
+                timeout_ms,
+            } => {
+                write!(
+                    formatter,
+                    "'{program}' exceeded its {timeout_ms} ms timeout"
+                )
             }
             Self::Cancelled { program } => write!(formatter, "'{program}' was cancelled"),
-            Self::OutputLimitExceeded { program, limit_bytes } => {
-                write!(formatter, "'{program}' exceeded the {limit_bytes}-byte output limit")
+            Self::OutputLimitExceeded {
+                program,
+                limit_bytes,
+            } => {
+                write!(
+                    formatter,
+                    "'{program}' exceeded the {limit_bytes}-byte output limit"
+                )
             }
-            Self::CommandFailed { program, args, status, stderr } => {
+            Self::CommandFailed {
+                program,
+                args,
+                status,
+                stderr,
+            } => {
                 write!(formatter, "'{program} {}' failed", args.join(" "))?;
                 if let Some(status) = status {
                     write!(formatter, " with exit status {status}")?;
@@ -255,7 +308,8 @@ pub(crate) struct LinuxPlatform;
 
 impl Platform for LinuxPlatform {
     fn read_dir_names(&self, path: &str) -> Result<Vec<String>, PlatformError> {
-        let entries = fs::read_dir(path).map_err(|error| io_error("read directory", path, error))?;
+        let entries =
+            fs::read_dir(path).map_err(|error| io_error("read directory", path, error))?;
         let mut names = Vec::new();
 
         for entry in entries {
@@ -388,12 +442,18 @@ fn run_bounded_command(
             },
         })?;
 
-    let stdout = child.stdout.take().ok_or_else(|| PlatformError::WorkerFailed {
-        program: program.to_owned(),
-    })?;
-    let stderr = child.stderr.take().ok_or_else(|| PlatformError::WorkerFailed {
-        program: program.to_owned(),
-    })?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| PlatformError::WorkerFailed {
+            program: program.to_owned(),
+        })?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| PlatformError::WorkerFailed {
+            program: program.to_owned(),
+        })?;
     let overflow = Arc::new(AtomicBool::new(false));
     let stdout_reader = read_limited(stdout, max_output_bytes, Arc::clone(&overflow));
     let stderr_reader = read_limited(stderr, max_output_bytes, Arc::clone(&overflow));
@@ -481,10 +541,12 @@ mod tests {
         assert_eq!(program, "ip");
         assert_eq!(args, ["-j", "-6", "route", "show", "table", "all"]);
 
-        let (program, args) =
-            PlatformCommand::SystemdShow(ServiceUnit::IntermuxWatch).argv();
+        let (program, args) = PlatformCommand::SystemdShow(ServiceUnit::IntermuxWatch).argv();
         assert_eq!(program, "systemctl");
-        assert_eq!(args.last().map(String::as_str), Some("intermux-watch.service"));
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("intermux-watch.service")
+        );
     }
 
     #[test]
