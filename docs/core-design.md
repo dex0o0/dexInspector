@@ -300,9 +300,10 @@ The current Core D fixtures cover:
 
 - [x] systemd unit states: loaded/active, loaded/inactive, missing, and incomplete properties; service discovery on a non-systemd platform is explicitly Unsupported rather than an empty service list.
 - [x] resolver owner hints for systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv targets; relative resolver symlink resolution; regular resolver files and unknown targets.
-- [x] policy-routing fields for source/destination prefixes, fwmark/fwmask, UID ranges, input/output interfaces, protocol, and alternate tables.
+- [x] policy-routing fields for source/destination prefixes, fwmark/fwmask, UID ranges, input/output interfaces, protocol, alternate tables, action values (lookup/unreachable/goto/blackhole), goto targets, and suppress-prefix-length selectors across IPv4 and IPv6 fixtures.
 - [x] tunnel-style interface/address/route shapes such as `wg0` and `tun0`. These fixtures prove that the generic models parse those shapes; they do not claim comprehensive VPN detection or ownership.
-- [ ] expand unreadable/missing resolver source fixtures, multiple nameservers and search-domain variants, manager-specific live resolver arrangements, and additional cross-manager combinations.
+- [x] Add fixtures for missing and unreadable resolver sources, empty files, multiple nameservers, duplicate removal, search domains, and resolver options.
+- [ ] Validate manager-specific live resolver arrangements and additional cross-manager combinations on real hosts/VMs.
 
 Only observations represented by the current platform sources and public models may be claimed. A fixture validates the parser/model contract, not the behavior of a real manager on a particular distribution.
 
