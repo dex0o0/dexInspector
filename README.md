@@ -4,6 +4,8 @@
   <p>A read-only network intelligence toolkit for Linux — built with Rust.</p>
   <p>
     <a href="https://github.com/dex0o0/dexInspector/actions/workflows/ci.yml"><img src="https://github.com/dex0o0/dexInspector/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI status"></a>
+    <a href="https://crates.io/crates/dex-inspector"><img src="https://img.shields.io/crates/v/dex-inspector.svg" alt="crates.io version"></a>
+    <a href="https://docs.rs/dex-inspector"><img src="https://docs.rs/dex-inspector/badge.svg" alt="docs.rs documentation"></a>
     <img src="https://img.shields.io/badge/platform-Linux-informational?logo=linux&logoColor=white" alt="Linux">
     <img src="https://img.shields.io/badge/Rust-stable-orange?logo=rust" alt="Rust stable">
     <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="MIT OR Apache-2.0">
@@ -20,9 +22,9 @@
 
 > **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
 
-DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can also ask the kernel which route it would use for a destination — without adding routes, changing DNS, or touching firewall rules.
+DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can ask the kernel which route it would use for a destination and run conservative, evidence-based checks against the collected snapshot — without adding routes, changing DNS, or touching firewall rules.
 
-One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop app, and a reusable library API.
+One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop app, and a reusable library API. The first diagnostics rules are intentionally modest: they highlight observations that deserve review, not definitive proof that the network is broken.
 
 ## What it shows
 
@@ -34,7 +36,7 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 | **DNS** | Nameservers, search domains, resolver options, and <code>/etc/resolv.conf</code> source information. |
 | **Service discovery** | Known network-manager, routing-helper, and resolver systemd units — observed, never controlled. |
 | **Route explanation** | A kernel-backed lookup for an IPv4 or IPv6 destination, with a structured <code>resolved</code> or <code>unreachable</code> result. |
-| **Diagnostics** | Warnings for missing tools, unavailable sources, and partial inspection results. |
+| **Diagnostics** | Rule-based observations for missing nameserver entries, global addresses without an observed default route, and incomplete snapshots. Each finding includes evidence and a cautious next step. |
 
 ### One core, three ways to use it
 
@@ -47,6 +49,16 @@ One Rust core powers three interfaces: a lightweight CLI, a native GTK4 desktop 
 The CLI and GUI consume the same library models. A frontend does not need to launch the CLI or parse terminal output.
 
 ## Quick start
+
+### Install the published CLI
+
+Install the crates.io release with Cargo:
+
+```sh
+cargo install dex-inspector --version 0.1.0 --locked
+```
+
+The package installs the CLI. The GTK4 desktop executable is distributed separately through GitHub Releases.
 
 ### Requirements
 
@@ -70,6 +82,13 @@ Run a full report:
 
 ```sh
 ./target/release/dex-inspector
+```
+
+Run the first read-only diagnostics checks:
+
+```sh
+./target/release/dex-inspector diagnose
+./target/release/dex-inspector diagnose --json
 ```
 
 Or use focused commands:
@@ -126,15 +145,23 @@ fn main() {
 }
 ```
 
+The package is published as **<code>dex-inspector</code> v0.1.0** on [crates.io](https://crates.io/crates/dex-inspector), with generated API documentation on [docs.rs](https://docs.rs/dex-inspector).
+
+Add it to another Rust project:
+
+```toml
+[dependencies]
+dex-inspector = "0.1.0"
+```
+
 The public API currently includes:
 
 - <code>dex_inspector::inspect(Option<&str>)</code> for a structured network snapshot.
 - <code>dex_inspector::explain_route(IpAddr)</code> for a destination route lookup.
-- Public report and lookup models under <code>dex_inspector::model</code>.
+- <code>dex_inspector::diagnose(&Report)</code> for conservative findings derived from an existing snapshot.
+- Public report, lookup, and finding models under <code>dex_inspector::model</code>.
 
-The library is read-only and has no terminal UI or GTK dependency. It is designed for other Rust applications to consume the report models directly.
-
-**crates.io status:** publication is planned, but the crate is not published yet. The package metadata and license are being prepared before the package-content audit and first publication.
+The library is read-only and has no terminal UI or GTK dependency. It is designed for other Rust applications to consume the report and finding models directly.
 
 ## Releases
 
@@ -154,7 +181,7 @@ Each release is intended to include:
 
 The initial workflow targets Linux x86_64. The GTK4 executable dynamically links to system GTK4 libraries, so it is not a fully self-contained desktop bundle.
 
-Browse the [GitHub Releases](https://github.com/dex0o0/dexInspector/releases) page for published builds.
+Browse the [GitHub Releases](https://github.com/dex0o0/dexInspector/releases) page for published builds. The current release is [v0.1.0](https://github.com/dex0o0/dexInspector/releases/tag/v0.1.0).
 
 ## Read-only by design
 
@@ -169,7 +196,9 @@ DexInspector is an observer, not a network manager.
 - Does not run a background daemon.
 - Invokes subprocesses directly with argument arrays rather than through a shell.
 
-DNS ownership is reported as evidence with a confidence-labelled hint. An active service alone is not treated as proof that it owns DNS.
+DNS ownership is reported as evidence with a confidence-labelled hint. An active service alone is not treated as proof that it owns DNS. The `diagnose` command analyzes only the collected snapshot; it does not probe remote hosts or apply a repair.
+
+DexInspector does not currently perform LAN host discovery, port scanning, packet capture, throughput testing, or automatic network repair. These are separate capabilities and are not implied by local network inspection.
 
 ## Development
 
@@ -192,8 +221,10 @@ cargo test --manifest-path gui/Cargo.toml --all-targets
 - **Network and DNS discovery:** implemented and validated on the maintainer's Arch Linux system.
 - **Shared Rust core:** implemented; CLI and GTK4 frontend use the same public API.
 - **GTK4 desktop app:** initial read-only frontend implemented; real-device validation and UI refinement continue.
-- **Tagged binary releases:** workflow is ready for a matching version tag.
-- **crates.io:** planned; not published yet.
+- **Tagged binary releases:** v0.1.0 published for Linux x86_64.
+- **Rust library:** v0.1.0 published on crates.io; API documentation is linked from docs.rs.
+- **Read-only diagnostics:** initial rule-based analyzer and CLI command implemented; rule coverage and GUI integration remain in progress.
+- **Network controller:** planned as a separate, explicitly opt-in layer; no network changes are currently supported.
 
 See the [roadmap](ROADMAP.md) for upcoming work and [architecture notes](docs/architecture.md) for implementation boundaries.
 
