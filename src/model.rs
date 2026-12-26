@@ -1,0 +1,66 @@
+use serde::Serialize;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Report {
+    pub schema_version: u32,
+    pub generated_at_unix: u64,
+    pub interfaces: Vec<NetworkInterface>,
+    pub routes: Vec<Route>,
+    pub dns: DnsConfig,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NetworkInterface {
+    pub name: String,
+    pub index: Option<u32>,
+    pub mac_address: Option<String>,
+    pub mtu: Option<u32>,
+    pub oper_state: Option<String>,
+    pub carrier: Option<bool>,
+    pub addresses: Vec<InterfaceAddress>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InterfaceAddress {
+    pub family: String,
+    pub local: String,
+    pub prefix_len: u8,
+    pub scope: Option<String>,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Route {
+    pub family: String,
+    pub destination: String,
+    pub gateway: Option<String>,
+    pub device: Option<String>,
+    pub protocol: Option<String>,
+    pub scope: Option<String>,
+    pub table: Option<String>,
+    pub metric: Option<u64>,
+    pub route_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DnsConfig {
+    pub source: String,
+    pub nameservers: Vec<String>,
+    pub search_domains: Vec<String>,
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Diagnostic {
+    pub severity: DiagnosticSeverity,
+    pub component: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DiagnosticSeverity {
+    Warning,
+    Error,
+}
