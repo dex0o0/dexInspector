@@ -8,10 +8,10 @@ This document records what is validated today and defines the evidence and envir
 |---|---|---|---|
 | Arch Linux on the maintainer's machine | Live host | Completed for the current seven-collector inspection | The Linux adapter successfully collected interfaces, addresses, routes, policy rules, DNS configuration, resolver ownership, and network-service state in the observed run. The run reported all seven collectors complete, zero collection issues, and no offline findings. |
 | GitHub Actions `ubuntu-latest` | CI | Automated checks pass | Formatting, Clippy, core tests, and GTK tests pass in the CI environment. This is not a live compatibility test of multiple Ubuntu network-manager configurations. |
-| Fake-platform and parser fixtures | Unit tests | Existing coverage; Core D expansion pending | Covered inputs can be tested deterministically without inspecting or mutating the maintainer's host. |
+| Fake-platform and parser fixtures | Unit tests | Expanded in this PR | Includes detailed DNS/route/issue provenance rules, family-specific route coverage, systemd active/inactive/missing states, non-systemd degradation, known resolver target families, policy-rule selectors, and tunnel-style interface/route shapes. These remain model/parser fixtures, not live validation of the corresponding services. |
 | Additional systemd distribution | Live VM/host | Not yet recorded | Required before claiming broader live support. Debian stable or Fedora are candidate targets, not yet validated. |
 | Non-systemd distribution | Live VM/host | Not yet recorded | Required to verify service discovery degrades explicitly and collectors remain useful without systemd. Alpine with OpenRC is a candidate, not yet validated. |
-| Disposable network namespace / VM integration | Isolated integration | Not yet implemented as a recorded matrix | Required to exercise realistic route and policy-routing observations without touching the active host. |
+| Disposable network namespace / VM integration | Isolated integration | Opt-in test implemented; live run not yet recorded | `tests/netns.rs` creates a disposable namespace and a dummy interface/address/default route inside it, runs the inspector in that namespace, and removes the namespace with a cleanup guard. It is not run in the default rootless test suite. |
 
 Do not describe an environment as supported merely because the project compiles there or because fixture tests model its behavior. Record the exact distribution, release, kernel, service manager, relevant network stack, test date, and result when live validation is performed.
 
@@ -52,7 +52,10 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] Validate each evidence reference against the same snapshot, including identifier, collector, field path, and current observed value.
 - [x] Retain optional request scope. Filtered or unknown scope suppresses route-absence findings; old JSON without the field remains readable.
 - [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` API.
-- [ ] Expand parser/service-manager/VPN/non-systemd fixtures and add isolated namespace integration tests.
+- [x] Expand service-manager state, known resolver target, policy-routing selector, tunnel-style address/route, and non-systemd degradation fixtures.
+- [x] Add an opt-in disposable network namespace integration test and a manual GitHub Actions job. It explicitly skips when the required tool or namespace privilege is unavailable.
+- [ ] Expand remaining resolver-file layouts (unreadable/missing sources, multiple nameservers, and manager-specific live arrangements) with focused fixtures.
+- [ ] Live-test another systemd distribution and a non-systemd distribution before claiming broader support.
 - [ ] Live-test another systemd distribution and a non-systemd distribution before claiming broader support.
 
 The exact rule prerequisites and limitations are published in [diagnostic-rules.md](diagnostic-rules.md).
@@ -95,7 +98,7 @@ Use disposable Linux network namespaces or VMs for integration tests that need r
 5. Clean up namespace and temporary resources on success, failure, and interruption.
 6. Never change the host's active routes, DNS configuration, firewall, NetworkManager profile, or service state as a test shortcut.
 
-Integration tests are opt-in until CI has a suitably isolated runner and the cleanup behavior has been demonstrated. Ordinary unit tests must remain rootless, offline, deterministic, and independent of the live network.
+The repository includes an opt-in `tests/netns.rs` integration test. Run it locally with `DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture` after authorizing non-interactive sudo (for example, `sudo -v`). The GitHub Actions workflow exposes a separate manual `workflow_dispatch` input named `run_netns_integration`. The test creates only a disposable network namespace and a dummy interface inside that namespace; cleanup is attempted by a drop guard. It skips with an explicit reason if iproute2, non-interactive sudo, or namespace creation is unavailable. Ordinary unit tests remain rootless, offline, deterministic, and independent of the live network.
 
 ## Completion checklist
 
@@ -104,7 +107,10 @@ Integration tests are opt-in until CI has a suitably isolated runner and the cle
 - [x] Validate detailed references against snapshot evidence IDs, collector ownership, field paths, and current values.
 - [x] Persist request scope and suppress route-absence claims for filtered or legacy unknown-scope snapshots.
 - [x] Add individual provenance records for structured collection issues and require them for `INSPECT001`.
-- [ ] Expand manager/resolver/VPN/non-systemd fixtures and isolated namespace integration tests.
+- [x] Expand service-manager state, resolver target, policy-routing, tunnel-interface, and non-systemd fixtures.
+- [x] Add an opt-in disposable namespace integration test with cleanup and an explicit skip path.
+- [ ] Expand missing/unreadable resolver file and multi-nameserver fixtures.
+- [ ] Record an actual successful namespace integration run.
 - [ ] Expand manager, VPN-related, policy-routing, resolver, and non-systemd fixtures.
 - [ ] Add isolated namespace/VM integration coverage with reliable cleanup.
 - [ ] Live-test at least one additional systemd distribution.
