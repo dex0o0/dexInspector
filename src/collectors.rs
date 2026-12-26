@@ -512,6 +512,14 @@ impl Collector for NetworkServicesCollector {
     }
 
     fn collect(&self, context: &CollectorContext<'_>, report: &mut Report) -> CollectorExecution {
+        if !context.request.include_optional_sources {
+            return CollectorExecution {
+                state: CollectorState::Skipped,
+                items_collected: None,
+                issues: Vec::new(),
+            };
+        }
+
         if !context.platform.path_exists(SYSTEMD_RUNTIME_DIR) {
             report.network_services = NetworkServices {
                 service_manager: "not_detected".into(),
