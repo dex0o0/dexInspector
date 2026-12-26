@@ -238,9 +238,10 @@ impl Inspector {
         let request = request.clone();
         let platform = Arc::clone(&self.platform);
         let report = report.clone();
+        let timeout = Duration::from_millis(request.collector_timeout_ms);
         let (sender, receiver) = mpsc::sync_channel(1);
 
-        thread::spawn(move || {
+        let _worker = thread::spawn(move || {
             let context = CollectorContext {
                 request: &request,
                 platform: platform.as_ref(),
@@ -251,7 +252,6 @@ impl Inspector {
             let _ = sender.send((execution, report));
         });
 
-        let timeout = Duration::from_millis(request.collector_timeout_ms);
         let wait_started = Instant::now();
 
         loop {
