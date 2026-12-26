@@ -670,7 +670,7 @@ mod tests {
         let worker_cancellation = cancellation.clone();
         let worker_inspector = Arc::clone(&inspector);
         let worker = std::thread::spawn(move || {
-            worker_inspector.run(
+            worker_inspector.run_with_observer(
                 InspectionRequest {
                     collectors: CollectorSelection::Only(
                         [CollectorId::Addresses].into_iter().collect(),
@@ -678,6 +678,7 @@ mod tests {
                     ..InspectionRequest::default()
                 },
                 &worker_cancellation,
+                |_| {},
             )
         });
 
