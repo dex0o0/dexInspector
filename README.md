@@ -250,7 +250,7 @@ The test creates a disposable network namespace with a dummy interface and test-
 ## Project status
 
 - **Core A–C:** implemented on `master`; typed contracts, seven collectors, bounded Linux execution, cancellation, partial snapshots, selector-aware route queries, offline snapshot comparison, and offline snapshot diagnosis are available in the repository source.
-- **Core D:** detailed findings cover all four legacy rule codes with confidence and validated evidence references. Request scope, individual collection-issue provenance, expanded service/resolver/policy-routing fixtures, and an opt-in disposable namespace integration test are included. Cross-distribution live validation and additional resolver-layout fixtures remain open.
+- **Core D:** detailed findings cover all four legacy rule codes with confidence and validated evidence references. Request scope, issue-level provenance, scope-aware snapshot comparison, expanded service/resolver/policy-routing fixtures, and an opt-in disposable namespace integration test are included. Cross-distribution live validation and additional resolver-layout fixtures remain open.
 - **Live platform validation:** the maintainer has run the full seven-collector inspection on Arch Linux. This is one real-host validation, not a claim of broad distribution support.
 - **CI:** GitHub Actions checks formatting, Clippy, and tests for the core and GTK4 packages on `ubuntu-latest`; this is not a substitute for live validation on multiple distributions or a non-systemd host.
 - **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented; substantial UI/UX redesign remains deferred until Core A–D exit gates are accepted.
