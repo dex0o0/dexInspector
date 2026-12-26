@@ -802,7 +802,7 @@ mod tests {
         let mut fake = FakePlatform::fixture();
         fake.commands.lock().unwrap().insert(
             "service:NetworkManager.service".into(),
-            Ok("LoadState=loaded\\nActiveState=inactive\\nSubState=dead\\n".into()),
+            Ok("LoadState=loaded\nActiveState=inactive\nSubState=dead\n".into()),
         );
         let inspector = Inspector {
             platform: Arc::new(fake),
