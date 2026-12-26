@@ -165,7 +165,7 @@ The current repository API includes:
 - <code>dex_inspector::inspect(Option<&str>)</code> for a structured network snapshot.
 - <code>dex_inspector::explain_route(IpAddr)</code> for a destination-only route lookup.
 - <code>dex_inspector::explain_route_query(RouteQuery)</code> for a selector-aware kernel route lookup.
-- <code>dex_inspector::compare_snapshots(&Snapshot, &Snapshot)</code> for conservative offline change reports.
+- <code>dex_inspector::compare_snapshots(&Snapshot, &Snapshot)</code> for conservative offline change reports. Interface, address, and route comparisons require matching known request scopes; scope mismatches and unknown legacy scopes are reported as omitted coverage instead of false removals.
 - <code>dex_inspector::diagnose_snapshot(&Snapshot)</code> for validated offline findings, including structured collection issues.
 - <code>dex_inspector::diagnose_snapshot_detailed(&Snapshot)</code> for additive findings with explicit confidence and validated evidence references.
 - <code>dex_inspector::diagnose(&Report)</code> for conservative findings derived from an existing snapshot.
