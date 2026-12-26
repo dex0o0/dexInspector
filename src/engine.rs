@@ -420,6 +420,7 @@ mod tests {
     #[derive(Default)]
     struct FakePlatform {
         files: BTreeMap<String, String>,
+        file_errors: BTreeMap<String, PlatformError>,
         commands: Mutex<BTreeMap<String, Result<String, PlatformError>>>,
         dirs: BTreeMap<String, Vec<String>>,
         existing_paths: Vec<String>,
@@ -493,6 +494,7 @@ mod tests {
 
             Self {
                 files,
+                file_errors: BTreeMap::new(),
                 commands: Mutex::new(commands),
                 dirs: BTreeMap::from([("/sys/class/net".into(), vec!["eth0".into()])]),
                 existing_paths: vec!["/run/systemd/system".into()],
@@ -514,6 +516,9 @@ mod tests {
         }
 
         fn read_text(&self, path: &str) -> Result<Option<String>, PlatformError> {
+            if let Some(error) = self.file_errors.get(path) {
+                return Err(error.clone());
+            }
             Ok(self.files.get(path).cloned())
         }
 
@@ -911,6 +916,45 @@ mod tests {
             item.source == crate::api::EvidenceSource::CollectionIssue
                 && item.subject.as_deref() == Some("dns_configuration:DNS_CONFIG_NOT_FOUND")
         }));
+    }
+
+    #[test]
+    fn unreadable_resolver_source_is_not_misreported_as_empty_dns() {
+        let mut unreadable = FakePlatform::fixture();
+        unreadable.file_errors.insert(
+            "/etc/resolv.conf".into(),
+            PlatformError::Io {
+                operation: "read",
+                path: "/etc/resolv.conf".into(),
+                message: "permission denied".into(),
+            },
+        );
+        let result = Inspector {
+            platform: Arc::new(unreadable),
+        }
+        .run(InspectionRequest {
+            collectors: CollectorSelection::Only(
+                [CollectorId::DnsConfiguration].into_iter().collect(),
+            ),
+            ..InspectionRequest::default()
+        })
+        .unwrap();
+
+        assert_eq!(result.snapshot.collectors[0].state, CollectorState::Unavailable);
+        assert_eq!(result.snapshot.issues.len(), 1);
+        assert_eq!(result.snapshot.issues[0].code, "PLATFORM_IO");
+        assert!(result.snapshot.report.dns.nameservers.is_empty());
+
+        let findings = crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot)
+            .unwrap();
+        assert!(findings.iter().all(|finding| finding.code != "DNS001"));
+        let inspection_finding = findings
+            .iter()
+            .find(|finding| finding.code == "INSPECT001")
+            .expect("the read failure should be visible as an inspection-quality finding");
+        inspection_finding
+            .validate_against(&result.snapshot)
+            .unwrap();
     }
 
     #[test]
