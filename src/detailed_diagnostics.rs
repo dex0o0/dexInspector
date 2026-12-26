@@ -6,7 +6,7 @@
 
 use crate::api::{
     CollectionIssueSeverity, CollectorId, CollectorState, Evidence, EvidenceSource, Snapshot,
-    SnapshotValidationError,
+    SnapshotScope, SnapshotValidationError,
 };
 use crate::model::FindingSeverity;
 use serde::{Deserialize, Serialize};
@@ -188,6 +188,7 @@ mod tests {
             .collect();
 
         Snapshot {
+            scope: Some(SnapshotScope::default()),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: RunId::new("detailed-dns-test").unwrap(),
