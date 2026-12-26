@@ -55,16 +55,18 @@ interface filter.
 
 ## Evidence integrity
 
-Every detailed evidence reference contains:
+Every detailed finding also stores the source snapshot's `RunId`. Every
+evidence reference contains:
 
-- `evidence_id`: an identifier from the same snapshot's evidence array;
+- `evidence_id`: an identifier from the source snapshot's evidence array;
 - `collector`: the collector expected to own the evidence;
 - `field_path`: the stable report/issue path used by the rule;
 - `observed_value`: the value used by the rule.
 
-`DetailedFinding::validate_against` checks snapshot validity, evidence-ID
-resolution, collector ownership, and that the current snapshot field or issue
-still matches the recorded value. It rejects dangling, cross-collector, and
+`DetailedFinding::validate_against` first requires the exact source run ID,
+then validates snapshot validity, evidence-ID resolution, collector ownership,
+field path, and the current snapshot value. It rejects validation against a
+different snapshot run, dangling references, cross-collector references, and
 value-mismatched references.
 
 Engine-generated collector summary records identify their collector in
