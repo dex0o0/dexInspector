@@ -633,6 +633,19 @@ mod tests {
         let decoded: Snapshot = serde_json::from_str(&encoded).unwrap();
         decoded.validate().unwrap();
         assert_eq!(decoded.metadata.run_id.as_str(), "test-run_01");
+
+        let mut invalid = decoded;
+        invalid.metadata.duration_ms += 1;
+        assert!(matches!(
+            invalid.validate(),
+            Err(super::SnapshotValidationError::DurationMismatch)
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_run_identifiers() {
+        assert!(RunId::new("run id with spaces").is_err());
+        assert!(RunId::new("").is_err());
     }
 
     #[test]
