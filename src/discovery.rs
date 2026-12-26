@@ -1,8 +1,7 @@
 //! Compatibility wrappers over the interactive inspection engine.
 
 use crate::api::{
-    CancellationToken, CollectorId, CollectorState, InspectionRequest, RouteQuery,
-    RouteQueryResult,
+    CancellationToken, CollectorId, CollectorState, InspectionRequest, RouteQuery, RouteQueryResult,
 };
 use crate::engine::Inspector;
 use crate::model::{Report, RouteLookup, RouteLookupStatus};
