@@ -1,6 +1,6 @@
 use crate::model::{
     Diagnostic, DiagnosticSeverity, DnsConfig, InterfaceAddress, NetworkInterface, PolicyRule,
-    Report, Route, RouteLookup,
+    Report, Route, RouteLookup, RouteLookupStatus,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -99,7 +99,16 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
 pub fn explain_route(destination: IpAddr) -> Result<RouteLookup, String> {
     let destination_text = destination.to_string();
     let family_arg = if destination.is_ipv4() { "-4" } else { "-6" };
-    let output = run_command("ip", &["-j", family_arg, "route", "get", &destination_text])?;
+    let output = match run_command("ip", &["-j", family_arg, "route", "get", &destination_text]) {
+        Ok(output) => output,
+        Err(error) => {
+            if let Some(kernel_error) = unreachable_route_error(&error) {
+                return Ok(unreachable_route_lookup(&destination_text, kernel_error));
+            }
+            return Err(error);
+        }
+    };
+
     parse_route_lookup(&output, &destination_text)
 }
 
@@ -328,6 +337,34 @@ fn rule_prefix(entry: &Value, address_key: &str, length_key: &str) -> Option<Str
     }
 }
 
+fn unreachable_route_error(command_error: &str) -> Option<String> {
+    let detail = command_error
+        .split_once("RTNETLINK answers:")
+        .map(|(_, detail)| detail.trim())
+        .unwrap_or(command_error.trim());
+
+    match detail {
+        "Network is unreachable" | "No route to host" => Some(detail.to_owned()),
+        _ => None,
+    }
+}
+
+fn unreachable_route_lookup(destination: &str, kernel_error: String) -> RouteLookup {
+    RouteLookup {
+        schema_version: 1,
+        queried_destination: destination.to_owned(),
+        status: RouteLookupStatus::Unreachable,
+        error: Some(kernel_error),
+        resolved_destination: None,
+        gateway: None,
+        device: None,
+        preferred_source: None,
+        table: None,
+        route_type: None,
+        uid: None,
+    }
+}
+
 fn parse_route_lookup(input: &str, destination: &str) -> Result<RouteLookup, String> {
     let document: Value = serde_json::from_str(input)
         .map_err(|error| format!("invalid 'ip route get' JSON: {error}"))?;
@@ -341,6 +378,8 @@ fn parse_route_lookup(input: &str, destination: &str) -> Result<RouteLookup, Str
     Ok(RouteLookup {
         schema_version: 1,
         queried_destination: destination.to_owned(),
+        status: RouteLookupStatus::Resolved,
+        error: None,
         resolved_destination: entry.get("dst").and_then(value_as_string),
         gateway: entry
             .get("gateway")
@@ -468,6 +507,7 @@ fn warning(component: impl Into<String>, message: impl Into<String>) -> Diagnost
 mod tests {
     use super::{
         parse_ip_addresses, parse_policy_rules, parse_route_lookup, parse_routes, sort_routes,
+        unreachable_route_error, unreachable_route_lookup,
     };
     use crate::model::Route;
 
@@ -539,10 +579,51 @@ mod tests {
 
         let parsed = parse_route_lookup(input, "8.8.8.8").unwrap();
         assert_eq!(parsed.queried_destination, "8.8.8.8");
+        assert!(matches!(parsed.status, RouteLookupStatus::Resolved));
+        assert_eq!(parsed.error, None);
         assert_eq!(parsed.gateway.as_deref(), Some("192.0.2.1"));
         assert_eq!(parsed.device.as_deref(), Some("eth0"));
         assert_eq!(parsed.preferred_source.as_deref(), Some("192.0.2.10"));
         assert_eq!(parsed.uid, Some(1000));
+    }
+
+    #[test]
+    fn recognizes_kernel_network_unreachable_result() {
+        let error = "'ip -j -6 route get 2001:4860:4860::8888' failed: RTNETLINK answers: Network is unreachable";
+        assert_eq!(
+            unreachable_route_error(error).as_deref(),
+            Some("Network is unreachable")
+        );
+    }
+
+    #[test]
+    fn recognizes_kernel_no_route_to_host_result() {
+        let error = "'ip -j -4 route get 203.0.113.1' failed: RTNETLINK answers: No route to host";
+        assert_eq!(
+            unreachable_route_error(error).as_deref(),
+            Some("No route to host")
+        );
+    }
+
+    #[test]
+    fn does_not_hide_unrelated_command_failures() {
+        let error = "'ip -j -6 route get 2001:db8::1' failed: RTNETLINK answers: Invalid argument";
+        assert_eq!(unreachable_route_error(error), None);
+    }
+
+    #[test]
+    fn serializes_unreachable_route_as_a_valid_lookup_result() {
+        let result = unreachable_route_lookup(
+            "2001:4860:4860::8888",
+            "Network is unreachable".to_owned(),
+        );
+        let json = serde_json::to_value(result).unwrap();
+
+        assert_eq!(json["status"], "unreachable");
+        assert_eq!(json["error"], "Network is unreachable");
+        assert_eq!(json["queried_destination"], "2001:4860:4860::8888");
+        assert!(json["device"].is_null());
+        assert!(json["gateway"].is_null());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use crate::model::{DiagnosticSeverity, PolicyRule, Report, RouteLookup};
+use crate::model::{DiagnosticSeverity, PolicyRule, Report, RouteLookup, RouteLookupStatus};
 
 pub fn print_report(report: &Report) {
     println!("DexInspector — Linux network report");
@@ -108,6 +108,18 @@ pub fn print_report(report: &Report) {
 pub fn print_route_explanation(result: &RouteLookup) {
     println!("DexInspector — route lookup");
     println!("Destination: {}", result.queried_destination);
+
+    if matches!(result.status, RouteLookupStatus::Unreachable) {
+        println!("Status: unreachable");
+        println!("\nReason: The kernel has no usable route to this destination.");
+        if let Some(error) = &result.error {
+            println!("Kernel error: {error}");
+        }
+        println!("\nRead-only inspection: no network settings were changed.");
+        return;
+    }
+
+    println!("Status: resolved");
 
     if let Some(destination) = &result.resolved_destination {
         println!("  resolved destination: {destination}");

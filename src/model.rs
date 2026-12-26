@@ -64,10 +64,19 @@ pub struct PolicyRule {
     pub protocol: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RouteLookupStatus {
+    Resolved,
+    Unreachable,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct RouteLookup {
     pub schema_version: u32,
     pub queried_destination: String,
+    pub status: RouteLookupStatus,
+    pub error: Option<String>,
     pub resolved_destination: Option<String>,
     pub gateway: Option<String>,
     pub device: Option<String>,
