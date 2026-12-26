@@ -5,6 +5,12 @@ on:
     branches: ["master", "main", "feat/**", "fix/**", "ci/**", "refactor/**", "docs/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      run_netns_integration:
+        description: "Run the opt-in disposable network namespace integration test"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,3 +50,24 @@ jobs:
 
       - name: Run GUI tests
         run: cargo test --manifest-path gui/Cargo.toml --all-targets
+
+  namespace-integration:
+    name: Disposable network namespace integration
+    if: github.event_name == 'workflow_dispatch' && inputs.run_netns_integration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install iproute2
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes iproute2
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run isolated namespace integration test
+        env:
+          DEX_INSPECTOR_NETNS_TESTS: "1"
+        run: cargo test --test netns -- --nocapture
