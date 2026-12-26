@@ -250,10 +250,10 @@ The test creates a disposable network namespace with a dummy interface and test-
 Run the opt-in live platform/resolver validation on a target machine:
 
 ```sh
-DEX_INSPECTOR_LIVE_VALIDATION=1 \\
-DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd \\
-# Optional: assert the resolver owner observed on this host
-DEX_INSPECTOR_EXPECT_DNS_OWNER=systemd-resolved \\
+# Optional: set the DNS owner to the value actually observed on this host.
+DEX_INSPECTOR_LIVE_VALIDATION=1 \
+DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd \
+DEX_INSPECTOR_EXPECT_DNS_OWNER=systemd-resolved \
 cargo test --test platform_live -- --nocapture
 ```
 
