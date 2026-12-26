@@ -192,7 +192,10 @@ pub fn diagnose_snapshot_detailed(
 
 fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
     if !snapshot.report.dns.nameservers.is_empty()
-        || snapshot.issues.iter().any(|issue| issue.collector.is_none())
+        || snapshot
+            .issues
+            .iter()
+            .any(|issue| issue.collector.is_none())
     {
         return None;
     }
@@ -472,7 +475,11 @@ fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool 
         return false;
     };
 
-    if snapshot.issues.iter().any(|issue| issue.collector.is_none()) {
+    if snapshot
+        .issues
+        .iter()
+        .any(|issue| issue.collector.is_none())
+    {
         return false;
     }
 
