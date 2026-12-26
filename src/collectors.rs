@@ -1024,7 +1024,7 @@ mod tests {
     #[test]
     fn parses_active_inactive_and_incomplete_systemd_unit_states() {
         let active = parse_systemd_service_status(
-            "LoadState=loaded\\nActiveState=active\\nSubState=running\\n",
+            "LoadState=loaded\nActiveState=active\nSubState=running\n",
             "NetworkManager.service",
         )
         .unwrap();
@@ -1033,7 +1033,7 @@ mod tests {
         assert_eq!(active.sub_state.as_deref(), Some("running"));
 
         let inactive = parse_systemd_service_status(
-            "LoadState=loaded\\nActiveState=inactive\\nSubState=dead\\n",
+            "LoadState=loaded\nActiveState=inactive\nSubState=dead\n",
             "systemd-networkd.service",
         )
         .unwrap();
@@ -1041,7 +1041,7 @@ mod tests {
         assert_eq!(inactive.sub_state.as_deref(), Some("dead"));
 
         let incomplete =
-            parse_systemd_service_status("LoadState=loaded\\n", "custom.service").unwrap();
+            parse_systemd_service_status("LoadState=loaded\n", "custom.service").unwrap();
         assert_eq!(incomplete.active_state, None);
         assert_eq!(incomplete.sub_state, None);
     }
