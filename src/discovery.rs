@@ -507,7 +507,7 @@ fn warning(component: impl Into<String>, message: impl Into<String>) -> Diagnost
 mod tests {
     use super::{
         parse_ip_addresses, parse_policy_rules, parse_route_lookup, parse_routes, sort_routes,
-        unreachable_route_error, unreachable_route_lookup,
+        unreachable_route_error, unreachable_route_lookup, RouteLookupStatus,
     };
     use crate::model::Route;
 
