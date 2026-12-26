@@ -326,7 +326,9 @@ mod tests {
 
     #[test]
     fn rejects_invalid_snapshot_before_offline_diagnosis() {
-        use crate::api::{RunId, Snapshot, SnapshotMetadata, SnapshotScope, SNAPSHOT_SCHEMA_VERSION};
+        use crate::api::{
+            RunId, Snapshot, SnapshotMetadata, SnapshotScope, SNAPSHOT_SCHEMA_VERSION,
+        };
 
         let invalid = sample_report();
         let snapshot = Snapshot {
