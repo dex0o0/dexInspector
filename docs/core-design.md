@@ -270,13 +270,13 @@ The order is intentional: do not redesign the desktop experience while its under
 
 #### D1. Evidence-linked findings and confidence
 
-The public `Finding` remains unchanged and stores evidence as human-readable strings without explicit confidence. The additive API introduces `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)`. Detailed findings cover `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. Each reference resolves to an evidence record in the same snapshot, identifies its collector, and carries a field path and observed value. `DetailedFinding::validate_against` validates the snapshot, evidence ID, collector ownership, field path, and current value.
+The public `Finding` remains unchanged and stores evidence as human-readable strings without explicit confidence. The additive API introduces `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)`. Detailed findings cover `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`. Each finding stores the source snapshot RunId; every reference resolves to an evidence record in that same run, identifies its collector, and carries a field path and observed value. `DetailedFinding::validate_against` first verifies run identity, then validates the snapshot, evidence ID, collector ownership, field path, and current value.
 
 Snapshots now retain optional `SnapshotScope`. A known unfiltered scope is distinct from a filtered scope; a missing scope on older serialized snapshots remains unknown. New snapshots also include individual collection-issue evidence records in addition to collector summaries. This makes route-absence and collection-quality findings traceable without changing the legacy `Finding` type.
 
 - [x] Introduce the additive detailed-finding representation with category, stable code, severity, confidence, summary, recommendation, and evidence references.
 - [x] Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
-- [x] Validate evidence references against the containing snapshot, including snapshot integrity, evidence ID, collector ownership, field path, and observed value.
+- [x] Bind detailed findings to the source snapshot RunId and validate evidence references against that exact run, including snapshot integrity, evidence ID, collector ownership, field path, and observed value.
 - [x] Define confidence criteria from source quality: complete and internally consistent observations may support high confidence; the known empty-resolver partial result is medium confidence; unavailable or ambiguous evidence is suppressed.
 - [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` compatibility surfaces.
 - [x] Persist request scope in Snapshot. Known unfiltered scope may support host-wide route-absence findings; filtered and unknown scope must suppress them.
