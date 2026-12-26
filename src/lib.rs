@@ -24,7 +24,8 @@ pub use comparison::{
     SNAPSHOT_COMPARISON_SCHEMA_VERSION,
 };
 pub use detailed_diagnostics::{
-    diagnose_snapshot_detailed, DetailedFinding, FindingConfidence, FindingEvidenceRef,
+    diagnose_snapshot_detailed, DetailedFinding, DetailedFindingValidationError, FindingCategory,
+    FindingConfidence, FindingEvidenceRef,
 };
 pub use diagnostics::{diagnose, diagnose_snapshot};
 pub use discovery::{explain_route, explain_route_query, inspect};
