@@ -204,10 +204,12 @@ impl Inspector {
                 .any(|result| result.state == CollectorState::Cancelled)
         {
             InspectionOutcome::Cancelled
-        } else if collector_results
-            .iter()
-            .any(|result| result.state != CollectorState::Complete)
-        {
+        } else if collector_results.iter().any(|result| {
+            !matches!(
+                result.state,
+                CollectorState::Complete | CollectorState::Skipped
+            )
+        }) {
             InspectionOutcome::Partial
         } else {
             InspectionOutcome::Complete
@@ -269,19 +271,10 @@ impl Inspector {
 
         loop {
             if cancellation.is_cancelled() {
-                // The child token observes parent cancellation. Give the collector
-                // a short opportunity to return its structured cancelled outcome.
-                match receiver.recv_timeout(COLLECTOR_POLL_INTERVAL) {
-                    Ok((execution, updated_report)) => return (execution, Some(updated_report)),
-                    Err(mpsc::RecvTimeoutError::Disconnected) => {
-                        return (cancelled_execution(collector_id), None);
-                    }
-                    Err(mpsc::RecvTimeoutError::Timeout) => {
-                        if wait_started.elapsed() >= timeout {
-                            return (timed_out_execution(collector_id, timeout), None);
-                        }
-                    }
-                }
+                // The linked child token tells the platform adapter to terminate
+                // any active subprocess. Do not hold up the frontend waiting for it.
+                child_cancellation.cancel();
+                return (cancelled_execution(collector_id), None);
             }
 
             match receiver.recv_timeout(COLLECTOR_POLL_INTERVAL) {
