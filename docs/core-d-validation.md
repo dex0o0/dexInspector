@@ -21,7 +21,7 @@ The `Snapshot` stores evidence records with stable IDs, source kinds, optional s
 
 The detailed API adds `DetailedFinding`, `FindingCategory`, `FindingConfidence`, `FindingEvidenceRef`, and `diagnose_snapshot_detailed(&Snapshot)` while preserving the legacy `Finding` and compatibility functions. References carry an evidence ID, collector, report/issue field path, and observed value. `DetailedFinding::validate_against` validates the snapshot, evidence ID, collector ownership, path, and current value.
 
-Snapshot request scope is retained in the optional `Snapshot.scope` field. New snapshots distinguish an unfiltered run from an interface-filtered run. Old serialized snapshots deserialize with unknown scope and cannot produce host-wide route-absence findings.
+Snapshot request scope is retained in the optional `Snapshot.scope` field. New snapshots distinguish an unfiltered run from an interface-filtered run. Old serialized snapshots deserialize with unknown scope and cannot produce host-wide route-absence findings. Snapshot comparison also suppresses interface/address/route changes when either scope is unknown or the two scopes differ, and records the omission reason.
 
 A detailed finding must:
 
@@ -51,6 +51,7 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] `INSPECT001`: require every issue to have a collector identity and a matching issue evidence record; confidence describes the existence of the recorded issues, not a network fault.
 - [x] Validate each evidence reference against the same snapshot, including identifier, collector, field path, and current observed value.
 - [x] Retain optional request scope. Filtered or unknown scope suppresses route-absence findings; old JSON without the field remains readable.
+- [x] Make offline comparison request-scope aware: interface, address, and route entities are compared only for matching known scopes; mismatches and unknown legacy scopes are explicit omissions.
 - [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` API.
 - [x] Expand service-manager state, known resolver target, policy-routing selector, tunnel-style address/route, and non-systemd degradation fixtures.
 - [x] Add an opt-in disposable network namespace integration test and a manual GitHub Actions job. It explicitly skips when the required tool or namespace privilege is unavailable.
@@ -82,7 +83,7 @@ The exact implementation must use structured collector outcomes and issue codes 
 | Policy routing | Source/destination prefixes, fwmark/fwmask, UID range, input/output interface, IP protocol, and alternate-table parsing. | Unreachable/goto/suppress actions, IPv6 policy selectors, and representative live multi-table configurations. |
 | Resolver configuration | Known systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv target families; relative symlink normalization; regular-file and unknown-target behavior. | Missing/unreadable files, multiple nameservers/search domains, and manager-specific live arrangements. |
 | Collection completeness | Complete, partial, unavailable, unsupported, skipped, timed out, cancelled, and failed outcomes; family-specific partial route coverage. | More cross-collector contradictory/imported snapshot fixtures. |
-| Evidence integrity | Duplicate IDs and detailed-finding checks for dangling IDs, wrong collectors, wrong observed values, and missing issue provenance. | More imported-snapshot/version migration fixtures and fuzz/property coverage. |
+| Evidence integrity | Duplicate IDs and detailed-finding checks for dangling IDs, wrong collectors, wrong source kinds, wrong observed values, and missing or mismatched issue provenance. | More imported-snapshot/version migration fixtures and fuzz/property coverage. |
 
 Each detailed diagnostic rule must have a triggering fixture, a normal/intentional fixture, and fixtures for every missing or ambiguous prerequisite that could otherwise produce a false positive.
 
