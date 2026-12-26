@@ -4,11 +4,11 @@
 
 DexInspector is a standalone Linux network-inspection tool. It explains the machine's current network state before any future feature considers changing that state.
 
-The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs independent collectors through an internal Linux platform adapter, and both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess.
+The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs independent collectors through an internal Linux platform adapter, and both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess. Core A contracts and the Core B engine/collector boundary are implemented, and the combined Core A+B CI run passed.
 
 ## Target core architecture
 
-The current implementation is the first synchronous core iteration. The target design for the interactive application is specified in [core-design.md](core-design.md). That document is the source of truth for the next core work: typed requests/results/errors, independent collectors, platform adapters, cancellation, progress events, evidence-backed diagnostics, read-only operations, and snapshot comparison.
+The target design for the complete interactive application is specified in [core-design.md](core-design.md). The current engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, lifecycle/issue events, and partial snapshots. Remaining core work includes richer per-collector progress, route-query selectors, snapshot comparison/import tooling, broader diagnostic evidence, and cross-distribution validation.
 
 The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
 
@@ -113,7 +113,7 @@ A source may be unavailable or partially readable. Such cases are represented as
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification, systemd status parsing, route ordering, diagnostic rule fixtures, a GTK finding-formatting helper test, and a compile-time check of the public library API.
+The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification (including relative symlinks), systemd status parsing, route ordering, diagnostic rule fixtures, fake-platform engine tests for complete/partial/selective/timed-out/cancelled runs, bounded-output/cancellation tests, a GTK finding-formatting helper test, and compile-time checks of the public library API. Combined Core A+B CI passed on run `51928057835`.
 
 The maintainer has validated the discovery report on Arch Linux. The initial GTK4 frontend still requires runtime validation on the maintainer's desktop. Cross-distribution and non-systemd validation remain future work. A successful CI result for a given commit should be verified from that commit's GitHub Actions run rather than inferred from the presence of the workflow file.
 
