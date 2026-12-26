@@ -5,7 +5,8 @@
 //! Rules are emitted only when their exact source coverage can be established.
 
 use crate::api::{
-    CollectorId, CollectorState, Evidence, EvidenceSource, Snapshot, SnapshotValidationError,
+    CollectionIssueSeverity, CollectorId, CollectorState, Evidence, EvidenceSource, Snapshot,
+    SnapshotValidationError,
 };
 use crate::model::FindingSeverity;
 use serde::{Deserialize, Serialize};
@@ -80,13 +81,27 @@ pub fn diagnose_snapshot_detailed(
         return Ok(Vec::new());
     };
 
+    let dns_issues: Vec<_> = snapshot
+        .issues
+        .iter()
+        .filter(|issue| {
+            issue.collector == Some(CollectorId::DnsConfiguration)
+                || issue.code.starts_with("DNS_")
+        })
+        .collect();
+
     let confidence = match collector_result.state {
-        CollectorState::Complete if collector_result.issue_codes.is_empty() => {
+        CollectorState::Complete
+            if collector_result.issue_codes.is_empty() && dns_issues.is_empty() =>
+        {
             FindingConfidence::High
         }
         CollectorState::Partial
             if collector_result.issue_codes.len() == 1
-                && collector_result.issue_codes[0] == "DNS_NAMESERVERS_EMPTY" =>
+                && collector_result.issue_codes[0] == "DNS_NAMESERVERS_EMPTY"
+                && dns_issues.len() == 1
+                && dns_issues[0].code == "DNS_NAMESERVERS_EMPTY"
+                && dns_issues[0].severity == CollectionIssueSeverity::Warning =>
         {
             FindingConfidence::Medium
         }
@@ -314,6 +329,31 @@ mod tests {
         let snapshot = snapshot(CollectorState::Complete, &[], &["192.0.2.53"], true);
 
         assert!(diagnose_snapshot_detailed(&snapshot)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn suppresses_findings_when_collector_and_issue_metadata_disagree() {
+        let mut falsely_complete = snapshot(CollectorState::Complete, &[], &[], true);
+        falsely_complete.issues.push(CollectionIssue {
+            code: "DNS_CONFIG_NOT_FOUND".into(),
+            collector: Some(CollectorId::DnsConfiguration),
+            severity: CollectionIssueSeverity::Warning,
+            message: "resolver file was not available".into(),
+        });
+        assert!(diagnose_snapshot_detailed(&falsely_complete)
+            .unwrap()
+            .is_empty());
+
+        let mut missing_issue = snapshot(
+            CollectorState::Partial,
+            &["DNS_NAMESERVERS_EMPTY"],
+            &[],
+            true,
+        );
+        missing_issue.issues.clear();
+        assert!(diagnose_snapshot_detailed(&missing_issue)
             .unwrap()
             .is_empty());
     }
