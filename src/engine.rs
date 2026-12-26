@@ -802,8 +802,8 @@ mod tests {
                 .any(|item| item.id == expected_id));
         }
 
-        let findings = crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot)
-            .unwrap();
+        let findings =
+            crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot).unwrap();
         let inspection_finding = findings
             .iter()
             .find(|finding| finding.code == "INSPECT001")
@@ -861,7 +861,9 @@ mod tests {
     #[test]
     fn empty_and_missing_resolver_sources_have_distinct_collection_states() {
         let mut empty = FakePlatform::fixture();
-        empty.files.insert("/etc/resolv.conf".into(), "# no resolver entries".into());
+        empty
+            .files
+            .insert("/etc/resolv.conf".into(), "# no resolver entries".into());
         let empty_result = Inspector {
             platform: Arc::new(empty),
         }
@@ -943,8 +945,7 @@ mod tests {
         );
         assert!(result.snapshot.evidence.iter().any(|item| {
             item.source == crate::api::EvidenceSource::CollectionIssue
-                && item.subject.as_deref()
-                    == Some("network_services:SERVICE_MANAGER_UNAVAILABLE")
+                && item.subject.as_deref() == Some("network_services:SERVICE_MANAGER_UNAVAILABLE")
         }));
     }
 
