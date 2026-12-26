@@ -190,6 +190,17 @@ impl Inspector {
                 result: result.clone(),
             });
             collector_results.push(result);
+
+            // Report exact run-level progress: the number of selected
+            // collectors that have finished. No intra-collector percentage is
+            // inferred when the collector cannot provide measurable work units.
+            observer(InspectionEvent::CollectorProgress {
+                run_id: run_id.clone(),
+                collector: collector_id,
+                completed: Some(collector_results.len() as u64),
+                total: Some(selected.len() as u64),
+                message: Some("inspection collectors completed".into()),
+            });
         }
 
         let duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
@@ -632,6 +643,20 @@ mod tests {
                 ..
             })
         ));
+
+        let progress = events.iter().find_map(|event| match event {
+            InspectionEvent::CollectorProgress {
+                collector,
+                completed,
+                total,
+                ..
+            } => Some((*collector, *completed, *total)),
+            _ => None,
+        });
+        assert_eq!(
+            progress,
+            Some((CollectorId::Interfaces, Some(1), Some(1)))
+        );
     }
 
     #[test]
