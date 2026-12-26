@@ -58,7 +58,7 @@ pub fn activate(application: &Application) {
     stack.set_transition_type(gtk::StackTransitionType::Crossfade);
 
     let sidebar = StackSidebar::new();
-    sidebar.set_stack(Some(&stack));
+    sidebar.set_stack(&stack);
     sidebar.set_size_request(190, -1);
 
     let overview = page(&stack, "overview", "Overview");
