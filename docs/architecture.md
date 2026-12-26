@@ -50,11 +50,11 @@ The initial GTK4 frontend contains these views:
 - **Routes:** discovered routes plus an IPv4/IPv6 destination lookup.
 - **Policy Rules:** policy selectors and lookup actions.
 - **Services & DNS:** service-manager state, resolver units, DNS configuration, and ownership evidence.
-- **Diagnostics:** warnings emitted by individual discovery components.
+- **Diagnostics:** rule-based network findings with stable codes, severity, summaries, evidence, and recommendations, followed by the underlying collection warnings.
 
 Refresh and route lookups run on named worker threads. Results are passed back through channels and polled by the GLib main loop. GTK widgets are only accessed from the main thread. Refresh is user-initiated; the application does not run a daemon or periodic background scan.
 
-The first GUI iteration is observational only. It does not expose controls to change interfaces, routes, policy rules, DNS, firewall rules, or service state. The first rule-based diagnostics API is currently exposed to library and CLI consumers; the GTK view still needs to present those findings.
+The GTK4 frontend is observational only. It does not expose controls to change interfaces, routes, policy rules, DNS, firewall rules, or service state. When a snapshot is rendered, the GUI evaluates `diagnose(&Report)` and displays the resulting findings separately from collection warnings. The analyzer is pure and does not trigger additional inspection or network probes.
 
 The future network controller is intentionally not part of this package boundary. It must be a separate, opt-in layer with ownership detection, dry-run planning, explicit apply, state backup, verification, and rollback.
 
@@ -98,7 +98,7 @@ A source may be unavailable or partially readable. Such cases are represented as
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification, systemd status parsing, route ordering, diagnostic rule fixtures, and a compile-time check of the public library API.
+The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification, systemd status parsing, route ordering, diagnostic rule fixtures, a GTK finding-formatting helper test, and a compile-time check of the public library API.
 
 The maintainer has validated the discovery report on Arch Linux. The initial GTK4 frontend still requires runtime validation on the maintainer's desktop. Cross-distribution and non-systemd validation remain future work. A successful CI result for a given commit should be verified from that commit's GitHub Actions run rather than inferred from the presence of the workflow file.
 
@@ -122,7 +122,7 @@ The maintainer has validated the discovery report on Arch Linux. The initial GTK
 - Destination-only IPv4/IPv6 route explanation.
 - Read-only safety boundary.
 
-The next work is maintainer-side runtime validation, UI refinement, and showing rule-based findings in the Diagnostics view.
+The next work is maintainer-side runtime validation, UI refinement, expanded diagnostic fixtures, and documenting downstream finding-code stability.
 
 ### Milestone 4 — Validation and distribution
 
@@ -130,7 +130,7 @@ Validate on additional distributions and service-manager configurations, expand 
 
 ### Milestone 5 — Read-only diagnostics
 
-Initial pure rule engine and CLI command are in progress. Early rules cover empty observed nameserver lists, global addresses without an observed default route, and incomplete collection warnings. Findings are observations with evidence, not definitive connectivity tests.
+The pure rule engine and CLI command are implemented. Early rules cover empty observed nameserver lists, global addresses without an observed default route, and incomplete collection warnings. The GTK4 Diagnostics view presents these findings with evidence and recommendations. Findings are observations, not definitive connectivity tests.
 
 ### Milestone 6 — Explicit network controller
 

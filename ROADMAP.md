@@ -113,7 +113,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 **Status: v0.1.0 published.**
 
 - [x] Select the dual <code>MIT OR Apache-2.0</code> license and add both license texts.
-- [x] Complete Cargo metadata, including homepage, repository, README, keywords, and categories.
+- [x] Complete Cargo metadata, including repository, README, keywords, and categories.
 - [x] Exclude the separate GTK4 frontend and repository-only files from the root crate archive.
 - [x] Review the package file list and complete <code>cargo publish --dry-run --locked</code>.
 - [x] Publish <code>dex-inspector</code> v0.1.0.
@@ -124,7 +124,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: Initial rule engine implemented; rule coverage and GUI integration in progress.**
+**Status: Initial rule engine, CLI command, and GTK4 findings view implemented; expanded rule coverage and schema guidance remain.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
@@ -134,7 +134,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
 - [ ] Add more fixture coverage for NetworkManager, systemd-networkd, VPN, policy-routing, and non-systemd cases.
-- [ ] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
+- [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
 - [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
 
 **Exit criteria:** every finding has a stable code, traceable evidence, a cautious recommendation, and tests that cover normal and ambiguous configurations. Diagnostics remain read-only.

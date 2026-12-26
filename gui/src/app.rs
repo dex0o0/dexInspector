@@ -7,7 +7,10 @@ use std::{
     time::Duration,
 };
 
-use dex_inspector::{explain_route, inspect, model::Report};
+use dex_inspector::{
+    diagnose, explain_route, inspect,
+    model::{Finding, FindingSeverity, Report},
+};
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, Entry, HeaderBar,
     Label, Orientation, ScrolledWindow, Stack, StackSidebar,
@@ -196,6 +199,7 @@ fn optional(value: Option<&str>) -> &str {
 }
 
 fn render_report(state: &mut UiState, report: &Report) {
+    let findings = diagnose(report);
     for container in [
         &state.views.overview,
         &state.views.interfaces,
@@ -211,12 +215,13 @@ fn render_report(state: &mut UiState, report: &Report) {
     append_body(
         &state.views.overview,
         &format!(
-            "Generated at Unix time {}\nInterfaces: {}\nRoutes: {}\nPolicy rules: {}\nDiagnostics: {}",
+            "Generated at Unix time {}\nInterfaces: {}\nRoutes: {}\nPolicy rules: {}\nCollection warnings: {}\nNetwork findings: {}",
             report.generated_at_unix,
             report.interfaces.len(),
             report.routes.len(),
             report.policy_rules.len(),
-            report.diagnostics.len()
+            report.diagnostics.len(),
+            findings.len()
         ),
     );
     append_heading(&state.views.overview, "DNS ownership");
@@ -382,11 +387,22 @@ fn render_report(state: &mut UiState, report: &Report) {
         ),
     );
 
-    append_heading(&state.views.diagnostics, "Inspection diagnostics");
+    append_heading(&state.views.diagnostics, "Network findings");
+    if findings.is_empty() {
+        append_empty(
+            &state.views.diagnostics,
+            "No network findings were produced from the available evidence. This does not guarantee that every network path or service is working.",
+        );
+    }
+    for finding in &findings {
+        append_body(&state.views.diagnostics, &format_finding(finding));
+    }
+
+    append_heading(&state.views.diagnostics, "Collection diagnostics");
     if report.diagnostics.is_empty() {
         append_empty(
             &state.views.diagnostics,
-            "No diagnostics. All available inspection sources completed without reported warnings.",
+            "No collection warnings were reported by the available inspection sources.",
         );
     }
     for diagnostic in &report.diagnostics {
@@ -398,6 +414,28 @@ fn render_report(state: &mut UiState, report: &Report) {
             ),
         );
     }
+}
+
+fn format_finding(finding: &Finding) -> String {
+    let severity = match finding.severity {
+        FindingSeverity::Info => "INFO",
+        FindingSeverity::Warning => "WARNING",
+    };
+    let evidence = if finding.evidence.is_empty() {
+        "—".to_string()
+    } else {
+        finding
+            .evidence
+            .iter()
+            .map(|item| format!("• {item}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    format!(
+        "[{severity}] {} — {}\n{}\nEvidence:\n{}\nRecommended next step:\n{}",
+        finding.code, finding.title, finding.summary, evidence, finding.recommendation
+    )
 }
 
 fn append_service_group(
@@ -570,4 +608,29 @@ fn explain_destination(state: Rc<RefCell<UiState>>, button: Button) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_finding;
+    use dex_inspector::model::{Finding, FindingSeverity};
+
+    #[test]
+    fn formats_finding_code_severity_evidence_and_recommendation() {
+        let finding = Finding {
+            code: "DNS001".into(),
+            severity: FindingSeverity::Info,
+            title: "No nameserver entries were observed".into(),
+            summary: "The resolver source contains no nameserver entries.".into(),
+            evidence: vec!["Collected nameserver entries: 0".into()],
+            recommendation: "Review the active resolver manager.".into(),
+        };
+
+        let rendered = format_finding(&finding);
+
+        assert!(rendered.contains("[INFO] DNS001"));
+        assert!(rendered.contains("No nameserver entries were observed"));
+        assert!(rendered.contains("Collected nameserver entries: 0"));
+        assert!(rendered.contains("Review the active resolver manager."));
+    }
 }
