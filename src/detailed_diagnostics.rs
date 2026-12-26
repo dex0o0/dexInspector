@@ -9,7 +9,6 @@ use crate::api::{
 };
 use crate::model::{FindingSeverity, InterfaceAddress};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 use std::fmt;
 
 /// Confidence in the observation expressed by a finding.
