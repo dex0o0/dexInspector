@@ -472,7 +472,7 @@ fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool 
     match result.state {
         CollectorState::Complete => result.issue_codes.is_empty() && snapshot_issues.is_empty(),
         CollectorState::Partial => {
-            if result.issue_codes.is_empty() {
+            if result.issue_codes.len() != 1 {
                 return false;
             }
 
@@ -836,6 +836,10 @@ mod tests {
         assert_eq!(dns_finding.severity, FindingSeverity::Info);
         assert_eq!(dns_finding.confidence, FindingConfidence::Medium);
         assert_eq!(dns_finding.evidence.len(), 3);
+        assert!(dns_finding.evidence.iter().any(|reference| {
+            reference.field_path == "issues[0]"
+                && reference.observed_value.contains("DNS_NAMESERVERS_EMPTY")
+        }));
         dns_finding.validate_against(&snapshot).unwrap();
     }
 
@@ -964,6 +968,12 @@ mod tests {
             metric: Some(100),
             route_type: None,
         });
+        has_default
+            .collectors
+            .iter_mut()
+            .find(|result| result.collector == CollectorId::Routes)
+            .unwrap()
+            .items_collected = Some(1);
         assert!(find_by_code(
             &diagnose_snapshot_detailed(&has_default).unwrap(),
             "ROUTE001-IPV4"
@@ -1072,6 +1082,39 @@ mod tests {
             "INSPECT001"
         )
         .is_none());
+    }
+
+    #[test]
+    fn evidence_validation_rejects_issue_provenance_from_another_issue() {
+        let mut snapshot = fixture_snapshot();
+        add_collection_issue(
+            &mut snapshot,
+            CollectorId::Addresses,
+            "ADDRESS_SOURCE_WARNING",
+            CollectionIssueSeverity::Warning,
+            "address metadata was partially unavailable",
+        );
+        add_collection_issue(
+            &mut snapshot,
+            CollectorId::DnsConfiguration,
+            "DNS_CONFIG_NOT_FOUND",
+            CollectionIssueSeverity::Warning,
+            "resolver source was unavailable",
+        );
+
+        let mut inspection_finding = diagnose_snapshot_detailed(&snapshot)
+            .unwrap()
+            .into_iter()
+            .find(|finding| finding.code == "INSPECT001")
+            .unwrap();
+        let first_issue_evidence = inspection_finding.evidence[0].evidence_id.clone();
+        inspection_finding.evidence[1].evidence_id = first_issue_evidence;
+
+        assert!(matches!(
+            inspection_finding.validate_against(&snapshot),
+            Err(DetailedFindingValidationError::EvidenceCollectorMismatch(_))
+                | Err(DetailedFindingValidationError::EvidenceValueMismatch(_))
+        ));
     }
 
     #[test]
