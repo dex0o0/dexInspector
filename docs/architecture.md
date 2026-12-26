@@ -32,6 +32,7 @@ The discovery layer invokes ip with std::process::Command and fixed arguments. I
 | DNS | /etc/resolv.conf | Parse nameserver/search/options directives |
 | Resolver ownership evidence | readlink/canonicalize on /etc/resolv.conf | Record symlink target and classify known resolver paths |
 | Network-manager state | systemctl show | Read known unit load/active/sub states when systemd is available |
+| Routing-helper state | systemctl show | Read optional routing-helper units, such as InterMux watcher |
 | Resolver-service state | systemctl show | Read known resolver unit load/active/sub states when systemd is available |
 
 Default routes are sorted before more-specific routes for human readability. This is presentation ordering only; it does not claim to reproduce the kernel's complete route-selection process.
