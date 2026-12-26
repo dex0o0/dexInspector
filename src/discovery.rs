@@ -285,8 +285,8 @@ fn parse_policy_rules(input: &str, family: &str) -> Result<Vec<PolicyRule>, Stri
                 .get("priority")
                 .and_then(Value::as_u64)
                 .and_then(|value| u32::try_from(value).ok()),
-            source: entry.get("src").and_then(value_as_string),
-            destination: entry.get("dst").and_then(value_as_string),
+            source: rule_prefix(entry, "src", "srclen"),
+            destination: rule_prefix(entry, "dst", "dstlen"),
             fwmark: entry.get("fwmark").and_then(value_as_string),
             fwmask: entry.get("fwmask").and_then(value_as_string),
             input_interface: entry.get("iif").and_then(Value::as_str).map(str::to_owned),
@@ -318,6 +318,14 @@ fn parse_policy_rules(input: &str, family: &str) -> Result<Vec<PolicyRule>, Stri
     }
 
     Ok(rules)
+}
+
+fn rule_prefix(entry: &Value, address_key: &str, length_key: &str) -> Option<String> {
+    let address = entry.get(address_key).and_then(value_as_string)?;
+    match entry.get(length_key).and_then(value_as_string) {
+        Some(length) => Some(format!("{address}/{length}")),
+        None => Some(address),
+    }
 }
 
 fn parse_route_lookup(input: &str, destination: &str) -> Result<RouteLookup, String> {
@@ -504,8 +512,8 @@ mod tests {
     #[test]
     fn parses_policy_rule_selectors_and_action() {
         let input = r#"[
-            {"priority":100,"src":"192.0.2.0/24","fwmark":7,"fwmask":255,"iif":"eth0","uid_start":1000,"uid_end":1099,"ipproto":"tcp","table":"100"},
-            {"priority":200,"src":"all","dst":"198.51.100.0/24","action":"blackhole","goto":300,"suppress_prefixlen":0}
+            {"priority":100,"src":"192.0.2.0","srclen":24,"fwmark":7,"fwmask":255,"iif":"eth0","uid_start":1000,"uid_end":1099,"ipproto":"tcp","table":"100"},
+            {"priority":200,"src":"all","dst":"198.51.100.0","dstlen":24,"action":"blackhole","goto":300,"suppress_prefixlen":0}
         ]"#;
 
         let parsed = parse_policy_rules(input, "ipv4").unwrap();
@@ -513,6 +521,7 @@ mod tests {
         assert_eq!(parsed[0].priority, Some(100));
         assert_eq!(parsed[0].source.as_deref(), Some("192.0.2.0/24"));
         assert_eq!(parsed[0].table.as_deref(), Some("100"));
+        assert_eq!(parsed[1].destination.as_deref(), Some("198.51.100.0/24"));
         assert_eq!(parsed[1].action.as_deref(), Some("blackhole"));
         assert_eq!(parsed[1].goto, Some(300));
     }
