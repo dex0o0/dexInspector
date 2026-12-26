@@ -185,21 +185,22 @@ impl Inspector {
                 }
             }
 
-            observer(InspectionEvent::CollectorFinished {
-                run_id: run_id.clone(),
-                result: result.clone(),
-            });
-            collector_results.push(result);
+            collector_results.push(result.clone());
 
-            // Report exact run-level progress: the number of selected
-            // collectors that have finished. No intra-collector percentage is
-            // inferred when the collector cannot provide measurable work units.
+            // Report exact run-level progress before the collector's terminal
+            // event. Consumers can update progress, then finalize that
+            // collector without observing a post-finish progress notification.
             observer(InspectionEvent::CollectorProgress {
                 run_id: run_id.clone(),
                 collector: collector_id,
                 completed: Some(collector_results.len() as u64),
                 total: Some(selected.len() as u64),
                 message: Some("inspection collectors completed".into()),
+            });
+
+            observer(InspectionEvent::CollectorFinished {
+                run_id: run_id.clone(),
+                result,
             });
         }
 
@@ -644,7 +645,17 @@ mod tests {
             })
         ));
 
-        let progress = events.iter().find_map(|event| match event {
+        let progress_index = events
+            .iter()
+            .position(|event| matches!(event, InspectionEvent::CollectorProgress { .. }))
+            .unwrap();
+        let finished_index = events
+            .iter()
+            .position(|event| matches!(event, InspectionEvent::CollectorFinished { .. }))
+            .unwrap();
+        assert!(progress_index < finished_index);
+
+        let progress = match &events[progress_index] {
             InspectionEvent::CollectorProgress {
                 collector,
                 completed,
@@ -652,7 +663,7 @@ mod tests {
                 ..
             } => Some((*collector, *completed, *total)),
             _ => None,
-        });
+        };
         assert_eq!(progress, Some((CollectorId::Interfaces, Some(1), Some(1))));
     }
 

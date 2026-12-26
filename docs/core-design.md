@@ -247,11 +247,11 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core C — Interactive operations
 
-**Status: implemented on the interactive-operations branch; CI validation pending.**
+**Status: implemented on `master`; CI passed in PR #17 (run `51947317762`).**
 
 - [x] Selected-collector requests and canonical collector ordering.
 - [x] Typed lifecycle events and cancellable engine execution (implemented with Core B).
-- [x] Emit exact run-level progress as completed/selected collector counts; do not invent intra-collector percentages.
+- [x] Emit exact run-level progress as completed/selected collector counts before the corresponding `CollectorFinished` event; do not invent intra-collector percentages.
 - [x] Add validated route-query selectors for source address, UID, firewall mark, input interface, and output interface while preserving the destination-only compatibility wrapper.
 - [x] Add pure snapshot comparison for interfaces, addresses, routes, policy rules, DNS, resolver ownership, and service state.
 - [x] Preserve before/after run identifiers and collector evidence references in comparison results.
@@ -260,7 +260,7 @@ The order is intentional: do not redesign the desktop experience while its under
 - [x] Add a non-GUI example showing lifecycle events, cancellation, partial-result inspection, offline diagnosis, and snapshot comparison.
 - [x] Add focused unit and public-API tests for route selectors, comparison coverage, provenance, serialization, and offline analysis.
 
-**Exit gate:** a non-GUI example exercises progress/lifecycle events, cancellation, partial results, and snapshot comparison through the public core API. CI and review are the remaining acceptance checks.
+**Exit gate:** met. The non-GUI example exercises progress/lifecycle events, cancellation, partial results, offline diagnosis, and snapshot comparison through the public core API; PR #17 and its CI checks are complete.
 
 ### Core D — Diagnostic coverage and platform validation
 
