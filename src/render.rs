@@ -113,7 +113,7 @@ pub fn print_report(report: &Report) {
 
 fn print_network_services(services: &NetworkServices) {
     println!(
-        "\\nNETWORK SERVICES (service manager: {})",
+        "\nNETWORK SERVICES (service manager: {})",
         services.service_manager
     );
     print_service_group("network managers", &services.network_managers);
@@ -139,7 +139,7 @@ fn print_service_group(label: &str, services: &[SystemdUnitStatus]) {
 }
 
 fn print_dns_ownership(ownership: &DnsOwnership) {
-    println!("\\nDNS OWNERSHIP ({})", ownership.resolver_file);
+    println!("\nDNS OWNERSHIP ({})", ownership.resolver_file);
     println!("  symlink: {}", if ownership.is_symlink { "yes" } else { "no" });
     if let Some(target) = &ownership.symlink_target {
         println!("  link target: {target}");
