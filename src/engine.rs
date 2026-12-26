@@ -522,7 +522,6 @@ mod tests {
             match commands.get(&key) {
                 Some(Ok(output)) => Ok(CommandOutput {
                     stdout: output.clone(),
-                    stderr: String::new(),
                 }),
                 Some(Err(error)) => Err(error.clone()),
                 None => Err(PlatformError::CommandNotFound {
