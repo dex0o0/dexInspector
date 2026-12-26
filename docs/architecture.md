@@ -47,12 +47,12 @@ The package is named `dex-inspector`; its Rust library crate is `dex_inspector`.
 - `inspect(Option<&str>) -> Result<Report, String>` collects the current system snapshot. An optional interface name filters the interface list and associated routes.
 - `explain_route(IpAddr) -> Result<RouteLookup, String>` asks the kernel for a destination-only route lookup.
 - `explain_route_query(RouteQuery) -> Result<RouteQueryResult, String>` performs a typed lookup with optional source address, UID, firewall mark, input interface, and output interface selectors.
-- `compare_snapshots(&Snapshot, &Snapshot)` compares complete collector data offline and reports omitted coverage for incomplete sources.
+- `compare_snapshots(&Snapshot, &Snapshot)` compares complete collector data offline and reports omitted coverage for incomplete sources. Interface, address, and route comparisons also require matching, known request scope; unknown legacy scope or a scope mismatch is surfaced as a structured omission reason.
 - `diagnose_snapshot(&Snapshot)` validates and analyzes an imported or live snapshot without refreshing the host.
 - `diagnose(&Report) -> Vec<Finding>` evaluates the supplied snapshot only; it does not refresh the host or make changes.
 - `Inspector::linux() -> Result<Inspector, InspectionError>` creates the Linux engine. `run` executes a request; `run_with_observer` emits typed lifecycle and issue events and accepts a cancellation token.
 - `InspectionRequest` supports full or selected collectors, interface filtering, command/collector deadlines, output bounds, and optional-source selection.
-- `Snapshot` wraps the existing `Report` with versioned metadata, per-collector outcomes, structured issues, evidence provenance, and optional request scope. A missing scope on legacy JSON means unknown; a known unfiltered scope is required for host-wide route-absence findings. `validate` checks schema versions, timestamp order, scope values, unique collectors, and evidence identifiers.
+- `Snapshot` wraps the existing `Report` with versioned metadata, per-collector outcomes, structured issues, evidence provenance, and optional request scope. A missing scope on legacy JSON means unknown; a known unfiltered scope is required for host-wide route-absence findings. Snapshot comparison also suppresses interface/address/route changes when the two request scopes differ or are unknown. `validate` checks schema versions, timestamp order, scope values, unique collectors, and evidence identifiers.
 - Existing report models support Serde deserialization as well as serialization, enabling validated offline snapshot import.
 
 The legacy functions remain compatibility entry points and now call the same collector engine/platform path.
