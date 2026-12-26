@@ -653,10 +653,7 @@ mod tests {
             } => Some((*collector, *completed, *total)),
             _ => None,
         });
-        assert_eq!(
-            progress,
-            Some((CollectorId::Interfaces, Some(1), Some(1)))
-        );
+        assert_eq!(progress, Some((CollectorId::Interfaces, Some(1), Some(1))));
     }
 
     #[test]
