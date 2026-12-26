@@ -9,8 +9,8 @@
 pub mod api;
 mod collectors;
 mod comparison;
-mod diagnostics;
 mod detailed_diagnostics;
+mod diagnostics;
 mod discovery;
 mod engine;
 mod platform;
@@ -23,10 +23,10 @@ pub use comparison::{
     SnapshotComparisonError, SnapshotComparisonOmission, SnapshotEntity,
     SNAPSHOT_COMPARISON_SCHEMA_VERSION,
 };
-pub use diagnostics::{diagnose, diagnose_snapshot};
 pub use detailed_diagnostics::{
     diagnose_snapshot_detailed, DetailedFinding, FindingConfidence, FindingEvidenceRef,
 };
+pub use diagnostics::{diagnose, diagnose_snapshot};
 pub use discovery::{explain_route, explain_route_query, inspect};
 pub use engine::Inspector;
 
