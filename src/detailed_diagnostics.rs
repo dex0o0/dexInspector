@@ -135,7 +135,9 @@ impl DetailedFinding {
                 ));
             };
 
-            if !evidence_belongs_to_collector(item, reference.collector) {
+            if !evidence_belongs_to_collector(item, reference.collector)
+                || !evidence_source_matches_path(item, reference)
+            {
                 return Err(DetailedFindingValidationError::EvidenceCollectorMismatch(
                     reference.evidence_id.clone(),
                 ));
@@ -533,6 +535,30 @@ fn evidence_ref(
         collector,
         field_path: field_path.into(),
         observed_value: observed_value.into(),
+    }
+}
+
+fn evidence_source_matches_path(
+    evidence: &Evidence,
+    reference: &FindingEvidenceRef,
+) -> bool {
+    match reference.field_path.as_str() {
+        "report.dns.source" | "report.dns.nameservers" => {
+            reference.collector == CollectorId::DnsConfiguration
+                && evidence.source == EvidenceSource::ResolvConf
+        }
+        path if path.starts_with("report.interfaces[") => {
+            reference.collector == CollectorId::Addresses
+                && evidence.source == EvidenceSource::IpRoute2
+        }
+        path if path.starts_with("report.routes[family=") => {
+            reference.collector == CollectorId::Routes
+                && evidence.source == EvidenceSource::IpRoute2
+        }
+        path if path.starts_with("issues[") => {
+            evidence.source == EvidenceSource::CollectionIssue
+        }
+        _ => false,
     }
 }
 
@@ -1167,6 +1193,32 @@ mod tests {
             inspection_finding.validate_against(&snapshot),
             Err(DetailedFindingValidationError::EvidenceCollectorMismatch(_))
                 | Err(DetailedFindingValidationError::EvidenceValueMismatch(_))
+        ));
+    }
+
+    #[test]
+    fn evidence_validation_rejects_wrong_source_kind_for_a_valid_collector() {
+        let mut snapshot = fixture_snapshot();
+        snapshot.report.dns.nameservers.clear();
+        add_collection_issue(
+            &mut snapshot,
+            CollectorId::DnsConfiguration,
+            "DNS_NAMESERVERS_EMPTY",
+            CollectionIssueSeverity::Warning,
+            "empty resolver list",
+        );
+
+        let mut detailed = diagnose_snapshot_detailed(&snapshot)
+            .unwrap()
+            .into_iter()
+            .find(|finding| finding.code == "DNS001")
+            .unwrap();
+        let issue_evidence_id = snapshot.evidence.last().unwrap().id.clone();
+        detailed.evidence[0].evidence_id = issue_evidence_id;
+
+        assert!(matches!(
+            detailed.validate_against(&snapshot),
+            Err(DetailedFindingValidationError::EvidenceCollectorMismatch(_))
         ));
     }
 
