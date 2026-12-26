@@ -24,7 +24,7 @@ The existing `inspect`, `explain_route`, and `diagnose` functions remain compati
 - **Linux platform adapter:** provides fakeable filesystem operations and a closed set of typed `iproute2`/`systemd` commands. Child commands are executed without a shell, with bounded output, deadlines, and cancellation.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
-- **Diagnostics engine:** evaluates an already collected `Report` or validated `Snapshot` offline. The current compatibility `Finding` model returns stable codes, severity, human-readable evidence, and cautious recommendations. Core D will add an additive detailed result with confidence and validated references to snapshot evidence records.
+- **Diagnostics engine:** evaluates an already collected `Report` or validated `Snapshot` offline. The current compatibility `Finding` model returns stable codes, severity, human-readable evidence, and cautious recommendations. Snapshot provenance is currently mostly collector-level; Core D will add finer-grained supporting observations and an additive detailed result with confidence and validated evidence references.
 - **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers. The additive `api` module defines typed inspection requests, collector selection/outcomes, collection issues, evidence provenance, snapshot envelopes, progress events, cancellation tokens, and typed errors.
 - **Renderer:** prints a human-readable summary in the CLI. JSON serialization uses the same model structures.
 
