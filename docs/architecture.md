@@ -16,14 +16,14 @@ The existing `inspect`, `explain_route`, and `diagnose` functions remain compati
 
 ## Components
 
-- **Library API:** exposes structured report models, `inspect`, `explain_route`, and the pure `diagnose` analyzer for Rust frontends.
+- **Library API:** exposes structured report models, compatibility functions (`inspect`, `explain_route`, and `diagnose`), and the initial interactive contract types in `api.rs`.
 - **CLI binary:** parses inspection, diagnostics, and route-explanation commands and selects text or JSON output by calling the library.
 - **GTK4 frontend:** presents the report in a native desktop window, supports manual refresh, and requests destination-only route lookups through the shared API.
 - **Discovery:** reads link metadata from sysfs, address/route/policy-rule data from iproute2 JSON output, resolver configuration from `/etc/resolv.conf`, and optional service state from read-only systemctl queries.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
 - **Diagnostics engine:** evaluates an already collected `Report` using deterministic rules. It performs no system calls and returns findings with stable codes, severity, evidence, and cautious recommendations.
-- **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers.
+- **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers. The additive `api` module defines typed inspection requests, collector selection/outcomes, collection issues, evidence provenance, snapshot envelopes, progress events, cancellation tokens, and typed errors.
 - **Renderer:** prints a human-readable summary in the CLI. JSON serialization uses the same model structures.
 
 The discovery layer invokes `ip` and `systemctl` with fixed argument arrays through `std::process::Command`. It does not use a shell and does not accept arbitrary commands from the user. Route destinations are parsed as IP addresses before they are passed to `ip route get`. Argument parsing and terminal formatting remain in the CLI, so frontends consume the same models without depending on terminal output.
@@ -45,7 +45,11 @@ The package is named `dex-inspector`; its Rust library crate is `dex_inspector`.
 - `inspect(Option<&str>) -> Result<Report, String>` collects the current system snapshot. An optional interface name filters the interface list and associated routes.
 - `explain_route(IpAddr) -> Result<RouteLookup, String>` asks the kernel for a destination-only route lookup.
 - `diagnose(&Report) -> Vec<Finding>` evaluates the supplied snapshot only; it does not refresh the host or make changes.
-- Public report, lookup, and finding structures are exposed under `dex_inspector::model`.
+- Initial interactive contracts are exposed under `dex_inspector::api` and re-exported at the crate root: `InspectionRequest`, `InspectionEvent`, `InspectionResult`, `CancellationToken`, collector state/selection types, evidence, and typed errors.
+- `Snapshot` wraps the existing `Report` with a versioned envelope and per-collector outcomes. Its `validate` method checks schema version, timestamps/duration, unique collectors, and evidence identifiers.
+- Existing report models now support Serde deserialization as well as serialization, enabling validated offline snapshot import.
+
+The interactive contracts are additive but are not yet connected to an execution engine. The legacy functions remain the working entry points until the collector/engine milestone is complete.
 
 The library has no GTK or terminal-rendering dependency. The CLI and GUI call this API directly rather than invoke the CLI as a subprocess or parse its output.
 
