@@ -12,15 +12,16 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Execution order from the current baseline
 
-The GTK4 application already exists as a functional prototype. It will not receive a major visual or interaction redesign while the underlying application contract is still evolving.
+Core A, Core B, and Core C are implemented on `master`. The immediate engineering priority is Core D: diagnostic evidence quality, conservative rule behavior, fixture expansion, and platform validation. The GTK4 application remains a functional read-only prototype; a substantial visual or interaction redesign is deferred until the Core D exit gate passes.
 
-1. **Core design:** define the complete target architecture and public contracts in [docs/core-design.md](docs/core-design.md). This is a design proposal, not an implementation claim.
-2. **Core implementation:** Core A contracts are in place. Core B now connects the typed API to seven independent collectors and a fakeable Linux platform adapter with deadlines, cancellation, bounded commands, and partial-result reporting.
-3. **Core operations and validation:** selective collection and cancellation are implemented; typed route-query selectors, conservative offline snapshot comparison, and snapshot-based offline diagnostics are implemented on the Core C branch. Cross-distribution validation remains.
-4. **UI/UX redesign:** only after the core exit gates pass, redesign the desktop application around the stable interactive API.
-5. **Network controller:** remains a separate future project with its own safety review; it is not part of the read-only core.
+1. **Core A — contracts:** typed requests, outcomes, issues, evidence provenance, versioned snapshots, lifecycle events, and cancellation.
+2. **Core B — collection engine:** seven independent collectors, a fakeable platform boundary, bounded no-shell Linux commands, deadlines, cancellation, and partial-result reporting.
+3. **Core C — interactive operations:** selected collectors, typed route selectors, ordered progress events, offline snapshot comparison, and offline snapshot diagnosis.
+4. **Core D — diagnostic confidence and platform validation:** structured evidence references, explicit confidence, rule contracts and fixtures, namespace/VM tests, and cross-distribution validation.
+5. **UI/UX redesign:** only after Core A–D are accepted, use the stable core API for progress, cancellation, evidence drill-down, and comparison views.
+6. **Network controller:** a separate future project; it is not part of the read-only core.
 
-**Current focus:** core architecture and implementation. UI changes beyond correctness fixes and compatibility updates are deferred.
+**Current focus:** Core D design and implementation. No new diagnostic should be added just to increase rule count: it must have explicit prerequisites, evidence, confidence semantics, and fixtures for ambiguous or unavailable data.
 
 ## Interactive core implementation status
 
@@ -35,7 +36,7 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Serde deserialization and snapshot validation tests added.
 - [x] Confirm formatting, Clippy, core tests, and GUI tests in CI on the Core A revision.
 
-**Core B — collector/adapter isolation: implemented on this PR; combined CI passed.**
+**Core B — collector/adapter isolation: implemented on `master`; combined CI passed (run `51928057835`).**
 
 - [x] Split discovery into seven independently executed collectors.
 - [x] Add fakeable filesystem and typed command platform ports.
@@ -44,11 +45,11 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Route legacy `inspect` and `explain_route` through the engine/platform path.
 - [x] Add fixture coverage for full/partial snapshots, selective collectors, timeout, cancellation, and optional-source skipping.
 - [x] Verify formatting, Clippy, core tests, and GUI tests in CI (run `51928057835`).
-- [ ] Perform real-host runtime validation on Arch Linux.
+- [x] Validate the Linux adapter on the maintainer's Arch Linux host, including regular-file DNS ownership handling.
 
 ## Core C — Interactive operations
 
-**Status: merged into `master` via PR #17; CI passed (run `51947317762`).**
+**Status: implemented on `master`; PR #17 and the follow-up ordering fix PR #18 are merged. Core/GUI CI passed for both revisions (PR #17 run `51947317762`; PR #18 run `51948319443`).**
 
 - [x] Selected-collector requests, deterministic ordering, lifecycle events, and cancellation (delivered with Core B).
 - [x] Emit completed/selected collector progress before the corresponding collector-finished event.
@@ -60,6 +61,20 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Validate and diagnose imported snapshots without live collection.
 - [x] Add a non-GUI interactive-core example and focused unit/public API tests.
 - [x] Confirm Core/GUI formatting, Clippy, and tests in CI for the merged revision (run `51947317762`).
+
+## Core D — Diagnostic coverage and platform validation
+
+**Status: next milestone; implementation has not started.** Core D hardens the conclusions DexInspector makes and proves the collector behavior in more than one Linux environment.
+
+- [ ] Inventory current diagnostic rules and publish a rule catalog containing stable code, intent, severity, confidence criteria, required collectors, evidence, exclusions, and known limitations.
+- [ ] Add an additive structured finding API that links each finding to validated snapshot evidence IDs and exposes confidence separately from severity; retain the existing `Finding` and compatibility entry points unless a deliberate breaking release is approved.
+- [ ] Make rule evaluation coverage-aware: unavailable, unsupported, skipped, timed-out, or ambiguous prerequisites must not be interpreted as proof that a condition is absent.
+- [ ] Add fixtures for NetworkManager, systemd-networkd, resolver managers, unusual `resolv.conf` layouts, policy-routing selectors/tables, VPN-related interfaces/routes/services, and non-systemd hosts.
+- [ ] Add optional Linux integration tests using disposable network namespaces or VMs; tests must never alter the maintainer's active network configuration.
+- [ ] Validate at least one additional systemd distribution and one non-systemd environment before claiming broader platform support.
+- [ ] Document the exact tested matrix, prerequisites, skipped checks, and known limitations.
+
+**Exit gate:** every emitted high-confidence finding has direct, complete, unambiguous evidence; rules with incomplete prerequisites are suppressed or explicitly indeterminate; fixture and integration coverage passes for every environment listed as validated. See [Core D validation plan](docs/core-d-validation.md).
 
 ## Baseline — CLI network inspection
 
@@ -142,11 +157,9 @@ The GTK4 application already exists as a functional prototype. It will not recei
 
 ## Milestone 4 — Validation, hardening, and distribution
 
-- [ ] Validate on more than one Linux distribution and service-manager configuration.
-- [ ] Add fixtures for systemd and non-systemd environments and unusual resolver layouts.
-- [ ] Audit subprocess invocation, timeouts, permissions, and partial-failure reporting.
-- [ ] Document supported data sources and detection limitations.
-- [ ] Add packaging/build instructions for the CLI and optional GTK application.
+- [ ] Keep the Core D validation matrix current as additional distributions and service-manager configurations are tested.
+- [ ] Track packaging/build instructions and runtime dependencies for the CLI and optional GTK application.
+- [ ] Re-run the release smoke checks after Core D changes that affect platform behavior.
 
 ## Tagged Linux binary releases
 
@@ -176,7 +189,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: Initial rule engine, CLI command, and GTK4 findings view implemented; expanded rule coverage and schema guidance remain.**
+**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; evidence linkage, confidence metadata, broader rule fixtures, and downstream schema guidance are Core D work.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
@@ -185,7 +198,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Surface partial-collection warnings as an explicit finding.
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
-- [ ] Add more fixture coverage for NetworkManager, systemd-networkd, VPN, policy-routing, and non-systemd cases.
+- [ ] Expand NetworkManager, systemd-networkd, VPN-related, policy-routing, resolver, and non-systemd fixtures under the Core D validation plan.
 - [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
 - [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
 

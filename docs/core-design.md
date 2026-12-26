@@ -1,10 +1,12 @@
 # DexInspector Core Design
 
-**Status: target architecture with Core A and Core B implemented; combined CI passed.** Real-host validation and the next hardening refinements remain. The checklist below separates implemented behavior from remaining validation.
+**Status: Core A, Core B, and Core C are implemented on `master`; Core D is the next implementation milestone.** The repository has passed core/GUI CI for the merged Core C work and its progress-event ordering follow-up. Arch Linux real-host validation has also been performed; cross-distribution and non-systemd live validation remain open.
 
-**Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, and validated JSON deserialization are implemented in `src/api.rs`.
+**Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, provenance records, and validated JSON deserialization are implemented in `src/api.rs`.
 
-**Core B implementation checkpoint:** the repository now has seven independent collectors in `src/collectors.rs`, an internal fakeable `Platform` boundary and Linux adapter in `src/platform.rs`, and the orchestration engine in `src/engine.rs`. `Inspector::linux`, `run`, and `run_with_observer` connect the request/event contracts to the Linux collectors. Legacy `inspect` and `explain_route` are compatibility wrappers over the same bounded platform path. Collectors return separate complete/partial/unavailable/unsupported/timed-out/skipped/cancelled/failed states; source issues do not erase successful sections. The adapter uses only typed allowlisted commands, no shell, output limits, command deadlines, and child-process cancellation. Fixture tests cover full snapshots, selective collectors, partial route-family failure, collector deadlines, cancellation, optional-source skipping, relative resolver symlinks, and event order. Combined CI passed on commit `c6e3da3` (run `51928057835`). Real-host smoke testing remains pending.
+**Core B:** seven independent collectors live in `src/collectors.rs`; the internal fakeable `Platform` boundary and Linux adapter are in `src/platform.rs`; orchestration is in `src/engine.rs`. `Inspector::linux`, `run`, and `run_with_observer` connect requests and events to the collectors. Legacy `inspect` and `explain_route` remain compatibility wrappers. Collectors preserve complete/partial/unavailable/unsupported/timed-out/skipped/cancelled/failed outcomes. The adapter uses typed allowlisted commands without a shell, bounded output, deadlines, and child-process cancellation. Fixture coverage includes full and partial runs, selective collection, timeout, cancellation, optional-source skipping, resolver symlinks, and lifecycle event order. The combined Core A+B CI run was `51928057835`.
+
+**Core C:** typed route-query selectors, ordered collector progress, offline snapshot comparison, and validated offline snapshot diagnosis are implemented. PR #17 delivered the Core C operations; PR #18 fixed progress-before-completion event ordering. Both are merged into `master`; PR #18 CI run `51948319443` passed core and GUI formatting, Clippy, and tests.
 
 ## 1. Product direction
 
@@ -207,7 +209,7 @@ Testing is organized around boundaries rather than only around the happy path on
 - **Engine tests:** selected collectors, partial failures, event order, cancellation, stable result ordering, and fatal versus recoverable errors.
 - **Diagnostics tests:** one fixture per rule, including unavailable evidence and intentional unusual configurations.
 - **Linux integration tests:** optional tests using disposable network namespaces/VMs; never mutate the developer's active host networking as a test shortcut.
-- **Distribution matrix:** Arch plus at least one other systemd distribution and one non-systemd environment before declaring broad support.
+- **Distribution matrix:** current live validation is Arch Linux; add at least one other systemd distribution and one non-systemd environment before declaring broader support. The current `ubuntu-latest` CI runner is not counted as live distro validation.
 
 No ordinary unit test should require internet access, root, a running GUI, or a particular live network layout.
 
@@ -230,7 +232,7 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core B — Collector and adapter isolation
 
-**Status: implemented on this PR; combined CI passed.**
+**Status: implemented on `master`; combined CI passed (run `51928057835`).**
 
 - [x] Split discovery into independent collectors for interfaces, addresses, routes, policy rules, DNS configuration, DNS ownership, and services.
 - [x] Add an internal fakeable filesystem/command platform port and a Linux adapter.
@@ -241,13 +243,13 @@ The order is intentional: do not redesign the desktop experience while its under
 - [x] Add fixture tests for full snapshots, selective execution, partial source failure, timeout, cancellation, and optional-source skip behavior.
 - [x] Verify core/GUI formatting, Clippy, and tests on the combined Core A+B revision (CI run `51928057835`).
 - [x] Validate the real Linux adapter on the maintainer's Arch desktop, including regular-file DNS ownership handling.
-- [ ] Refine monotonic-clock/test-port injection.
+- [ ] Consider further clock/test-port refinements if Core D integration tests expose a concrete gap.
 
 **Exit gate:** every collector is fixture-testable without reading the developer's host; command and collector deadlines are enforced; one failed optional source cannot discard successful data.
 
 ### Core C — Interactive operations
 
-**Status: implemented on `master`; CI passed in PR #17 (run `51947317762`).**
+**Status: implemented on `master`; PR #17 delivered the operations and PR #18 corrected event order (CI run `51948319443`).**
 
 - [x] Selected-collector requests and canonical collector ordering.
 - [x] Typed lifecycle events and cancellable engine execution (implemented with Core B).
@@ -264,11 +266,46 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core D — Diagnostic coverage and platform validation
 
-- Improve evidence references, confidence, and rule documentation.
-- Expand manager, VPN, policy-routing, resolver, and non-systemd fixtures.
-- Add namespace/VM integration tests and cross-distro validation.
+**Status: next milestone; not implemented yet.** Core D strengthens the quality and portability of diagnostics rather than adding a large set of speculative rules.
 
-**Exit gate:** no high-confidence finding is produced from unavailable or ambiguous evidence; documented supported environments pass the validation matrix.
+#### D1. Evidence-linked findings and confidence
+
+The current `Snapshot` stores `Evidence` records with stable-in-snapshot IDs, source kinds, subjects, timestamps, and descriptions. Today the engine emits these mainly as collector-level summaries (for example, a collector ID and item count); they do not yet identify each exact field/value that triggered a rule. The current public `Finding` stores evidence as human-readable strings and has no explicit confidence field. Core D must add rule-relevant evidence granularity and connect detailed findings to those concrete observations.
+
+- Introduce an additive structured finding representation (exact public type and function names are to be settled during implementation) with a stable rule code, severity, confidence, concise summary, recommendation, and references to evidence IDs in the supplied snapshot.
+- Keep confidence independent from severity. A high-impact observation is not automatically high-confidence.
+- Validate every evidence reference against the containing snapshot; reject or explicitly report dangling and duplicate IDs.
+- Define confidence criteria from source quality: direct and complete observations may support high confidence; indirect or corroborated observations may support medium confidence; weak or ambiguous evidence must never be promoted to high confidence.
+- Preserve `Finding`, `diagnose(&Report)`, and existing serialization as compatibility surfaces. Prefer a new detailed snapshot-diagnosis API and a legacy projection over adding mandatory fields to public structs used by downstream code.
+- When a required collector is unavailable, unsupported, skipped, timed out, cancelled, failed, or only partially complete, the dependent rule must not treat the missing data as a negative observation. It should return no finding or an explicit indeterminate rule outcome.
+
+#### D2. Rule contracts and catalog
+
+Document every implemented rule with its stable code, purpose, severity, confidence requirements, required collectors, evidence IDs/fields, exclusions, and recommendation. The initial catalog must describe the current behavior before adding new rules:
+
+- `DNS001`: no nameserver entries were observed in an available resolver source. This is informational and does not establish that DNS resolution is broken.
+- `ROUTE001-IPV4` / `ROUTE001-IPV6`: a global address was observed but no default route for that family was found in the collected tables. This may be intentional, including LAN-only or policy-routed configurations.
+- `INSPECT001`: one or more collection warnings mean the report may be incomplete; it is not a diagnosis of a network fault.
+
+Add rule-specific fixtures for the positive case, a normal/intentional configuration, and each unavailable or ambiguous prerequisite. Add new rules only when the source evidence can distinguish the target condition from plausible alternatives.
+
+#### D3. Fixture expansion
+
+Expand fake-platform and parser fixtures for:
+
+- NetworkManager and systemd-networkd active/inactive/missing/unknown unit states.
+- VPN-related interface and route shapes, and any VPN service evidence that the current data model can represent. Do not claim comprehensive VPN detection unless a supported source and explicit model are implemented.
+- Policy routing with multiple tables and source, UID, mark, input-interface, and output-interface selectors.
+- Resolver variants: regular files, absolute and relative symlinks, missing/unreadable files, systemd-resolved stubs, NetworkManager paths, resolvconf/openresolv targets, multiple nameservers, and no observed nameservers.
+- Hosts without systemd, where service discovery must be clearly unavailable or unsupported rather than reported as an empty list of inactive services.
+
+#### D4. Integration and distribution validation
+
+Add opt-in Linux integration tests using disposable network namespaces or virtual machines. Tests must never add or remove routes, addresses, or resolver configuration on the maintainer's active host. They must check prerequisites, isolate all mutations in a disposable environment, and clean up even after failure. Tests requiring unavailable privileges or tools must skip with an explicit reason.
+
+The current live validation baseline is Arch Linux on the maintainer's machine. GitHub Actions currently runs the format/Clippy/test workflow on `ubuntu-latest`; that proves the automated test suite builds and passes there, not that every live Ubuntu networking configuration has been validated. Add at least one other systemd distribution and one non-systemd environment to the live validation matrix before broad compatibility is claimed.
+
+**Exit gate:** no high-confidence finding is produced from unavailable or ambiguous evidence; every detailed finding has valid evidence references and documented confidence criteria; fixture and isolated integration tests pass; and every environment described as validated has a recorded result in the validation matrix.
 
 ### UI/UX — After the core gates
 
@@ -278,6 +315,6 @@ Only after Core A–D are accepted should the GTK application receive a substant
 
 The published `dex-inspector` 0.1.0 crate and release binaries remain valid historical releases. The current repository API is newer than that published crate. New core capabilities should first be additive and covered by public API tests.
 
-Before changing public structs or serialized field meanings, decide whether the change is additive or breaking. Document the decision, update examples and README installation guidance, and publish a new crate version only after the release workflow and downstream API tests pass.
+Before changing public structs or serialized field meanings, decide whether the change is additive or breaking. Core D should prefer an additive detailed-finding type/API that references existing snapshot evidence while preserving the current `Finding` and compatibility functions. Any unavoidable breaking change must be documented, versioned deliberately, and covered by downstream API tests before a new crate release.
 
 The initial implementation should stay in the existing root Rust library package. A multi-crate workspace split can be reconsidered only when a second platform adapter or an independently reusable core justifies the extra packaging and release complexity.
