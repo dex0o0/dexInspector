@@ -192,7 +192,9 @@ pub fn diagnose_snapshot_detailed(
 }
 
 fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
-    if !snapshot.report.dns.nameservers.is_empty() {
+    if !snapshot.report.dns.nameservers.is_empty()
+        || snapshot.issues.iter().any(|issue| issue.collector.is_none())
+    {
         return None;
     }
 
@@ -467,18 +469,30 @@ fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool 
         return false;
     };
 
+    if snapshot.issues.iter().any(|issue| issue.collector.is_none()) {
+        return false;
+    }
+
     let route_issues: Vec<_> = snapshot
         .issues
         .iter()
-        .filter(|issue| issue.collector == Some(CollectorId::Routes))
-        .map(|issue| issue.code.as_str())
+        .enumerate()
+        .filter(|(_, issue)| {
+            issue.collector == Some(CollectorId::Routes) || issue.code.starts_with("ROUTES_")
+        })
         .collect();
-    let result_issues: BTreeSet<_> = result.issue_codes.iter().map(String::as_str).collect();
-    let snapshot_issues: BTreeSet<_> = route_issues.iter().copied().collect();
+    let result_issue_codes: Vec<_> = result.issue_codes.iter().map(String::as_str).collect();
+    let snapshot_issue_codes: Vec<_> = route_issues
+        .iter()
+        .map(|(_, issue)| issue.code.as_str())
+        .collect();
 
-    if result_issues != snapshot_issues
-        || route_issues.len() != result.issue_codes.len()
+    if result_issue_codes != snapshot_issue_codes
         || result.items_collected != Some(snapshot.report.routes.len() as u64)
+        || route_issues.iter().any(|(index, issue)| {
+            issue.collector != Some(CollectorId::Routes)
+                || issue_evidence(snapshot, issue, *index).is_none()
+        })
     {
         return false;
     }
@@ -1083,6 +1097,58 @@ mod tests {
         assert!(find_by_code(&findings, "ROUTE001-IPV6").is_some());
         assert!(find_by_code(&findings, "ROUTE001-IPV4").is_none());
     }
+
+    #[test]
+    fn route_family_partial_coverage_requires_owned_issue_provenance() {
+        let mut unknown_owner = fixture_snapshot();
+        add_global_address(&mut unknown_owner, "enp4s0", "ipv4", "192.0.2.10");
+        let route_result = unknown_owner
+            .collectors
+            .iter_mut()
+            .find(|item| item.collector == CollectorId::Routes)
+            .unwrap();
+        route_result.state = CollectorState::Partial;
+        route_result.issue_codes = vec!["ROUTES_IPV6_QUERY_FAILED".into()];
+        add_collection_issue(
+            &mut unknown_owner,
+            CollectorId::Routes,
+            "ROUTES_IPV6_QUERY_FAILED",
+            CollectionIssueSeverity::Warning,
+            "IPv6 route query unavailable",
+        );
+        unknown_owner.issues[0].collector = None;
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&unknown_owner).unwrap(),
+            "ROUTE001-IPV4"
+        )
+        .is_none());
+
+        let mut missing_provenance = fixture_snapshot();
+        add_global_address(&mut missing_provenance, "enp4s0", "ipv4", "192.0.2.10");
+        let route_result = missing_provenance
+            .collectors
+            .iter_mut()
+            .find(|item| item.collector == CollectorId::Routes)
+            .unwrap();
+        route_result.state = CollectorState::Partial;
+        route_result.issue_codes = vec!["ROUTES_IPV6_QUERY_FAILED".into()];
+        add_collection_issue(
+            &mut missing_provenance,
+            CollectorId::Routes,
+            "ROUTES_IPV6_QUERY_FAILED",
+            CollectionIssueSeverity::Warning,
+            "IPv6 route query unavailable",
+        );
+        missing_provenance
+            .evidence
+            .retain(|item| item.source != EvidenceSource::CollectionIssue);
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&missing_provenance).unwrap(),
+            "ROUTE001-IPV4"
+        )
+        .is_none());
+    }
+
 
     #[test]
     fn dns_empty_nameserver_observation_is_not_repeated_as_inspection_failure() {
