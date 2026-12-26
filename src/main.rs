@@ -1,8 +1,7 @@
 mod cli;
-mod discovery;
-mod model;
 mod render;
 
+use dex_inspector::{explain_route, inspect};
 use std::process;
 
 fn main() {
@@ -28,7 +27,7 @@ fn run() -> Result<i32, String> {
             print!("{}", cli::help_text());
         }
         cli::CliCommand::Inspect { json, interface } => {
-            let report = discovery::inspect(interface.as_deref())?;
+            let report = inspect(interface.as_deref())?;
             if json {
                 let output = serde_json::to_string_pretty(&report)
                     .map_err(|error| format!("could not serialize report: {error}"))?;
@@ -38,7 +37,7 @@ fn run() -> Result<i32, String> {
             }
         }
         cli::CliCommand::RouteExplain { destination, json } => {
-            let result = discovery::explain_route(destination)?;
+            let result = explain_route(destination)?;
             if json {
                 let output = serde_json::to_string_pretty(&result)
                     .map_err(|error| format!("could not serialize route result: {error}"))?;
