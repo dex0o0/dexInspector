@@ -4,11 +4,11 @@
 
 DexInspector is a standalone Linux network-inspection tool. It explains the machine's current network state before any future feature considers changing that state.
 
-The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs independent collectors through an internal Linux platform adapter, and both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess. Core A contracts and the Core B engine/collector boundary are implemented, and the combined Core A+B CI run passed.
+The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs independent collectors through an internal Linux platform adapter, and both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess. Core A/B contracts and engine/collector boundaries are implemented. Core C route queries and offline snapshot operations are also on `master`; PR #17 passed the combined Core/GUI CI run `51947317762`.
 
 ## Target core architecture
 
-The target design for the complete interactive application is specified in [core-design.md](core-design.md). The current engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, lifecycle/issue events, and partial snapshots. The Core C branch adds validated route-query selectors, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Broader diagnostic evidence and cross-distribution validation remain.
+The target design for the complete interactive application is specified in [core-design.md](core-design.md). The current engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, lifecycle/issue events, and partial snapshots. Core C provides validated route-query selectors, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Broader diagnostic evidence and cross-distribution validation remain.
 
 The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
 
@@ -19,7 +19,7 @@ The existing `inspect`, `explain_route`, and `diagnose` functions remain compati
 - **Library API:** exposes structured report models, compatibility functions (`inspect`, `explain_route`, and `diagnose`), plus `Inspector`, typed requests, snapshots, outcomes, events, and cancellation.
 - **CLI binary:** parses inspection, diagnostics, and route-explanation commands and selects text or JSON output by calling the library.
 - **GTK4 frontend:** presents the report in a native desktop window, supports manual refresh, and requests destination-only route lookups through the shared API.
-- **Inspection engine:** validates requests, runs selected collectors in deterministic order, emits lifecycle/issue events, enforces collector deadlines, and assembles full or partial snapshots.
+- **Inspection engine:** validates requests, runs selected collectors in deterministic order, emits ordered lifecycle/progress/issue events, enforces collector deadlines, and assembles full or partial snapshots.
 - **Collectors:** independently gather interfaces, addresses, routes, policy rules, DNS configuration, resolver ownership, and service state. Each collector returns its own status and issues.
 - **Linux platform adapter:** provides fakeable filesystem operations and a closed set of typed `iproute2`/`systemd` commands. Child commands are executed without a shell, with bounded output, deadlines, and cancellation.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
