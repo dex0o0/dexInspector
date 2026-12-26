@@ -9,8 +9,8 @@ This document records what is validated today and defines the evidence and envir
 | Arch Linux on the maintainer's machine | Live host | Completed for the current seven-collector inspection | The Linux adapter successfully collected interfaces, addresses, routes, policy rules, DNS configuration, resolver ownership, and network-service state in the observed run. The run reported all seven collectors complete, zero collection issues, and no offline findings. |
 | GitHub Actions `ubuntu-latest` | CI | Passed on implementation commit `8f89768cd01b0f48b7f5f9948d103b0cce0ab0e4` (2026-12-26): core/GUI formatting, core/GUI Clippy, 87 library tests, 12 CLI tests, 5 public API tests, and 1 GTK test all passed. | This is automated CI validation, not a live compatibility test of multiple Ubuntu network-manager configurations. The opt-in privileged namespace job was skipped in the default PR event and has not yet been recorded as a live integration run. |
 | Fake-platform and parser fixtures | Unit tests | Expanded in this PR | Includes detailed DNS/route/issue provenance rules, family-specific route coverage and issue ownership, unreadable/missing/empty resolver sources, multiple nameservers with search-domain/options parsing, systemd active/inactive/missing states, non-systemd degradation, policy-rule actions and IPv4/IPv6 selectors, and tunnel-style interface/route shapes. These remain model/parser fixtures, not live validation of the corresponding services. |
-| Ubuntu 24.04 GitHub Actions runner | Live VM smoke (pending this PR's CI) | Harness and job added; result pending | The opt-in live test asserts that systemd is detected and records the actual resolver arrangement on the hosted Ubuntu VM. This supplements the maintainer's Arch Linux host run. |
-| Alpine 3.22 | Non-systemd container smoke (pending this PR's CI) | Harness and job added; result pending | The test asserts explicit `not_detected` / `Unsupported` service-manager behavior and keeps the other collectors inspectable. This is a container smoke test, not a live OpenRC host validation; an OpenRC VM/host is still required. |
+| Ubuntu 24.04.5 LTS GitHub Actions runner | Live VM smoke | Passed on 2026-12-26 (all 7 collectors complete; zero collection issues) | Kernel `7.0.0-1020-azure`; service manager `systemd`; `/etc/resolv.conf` links to `/run/systemd/resolve/stub-resolv.conf`; owner hint `systemd-resolved` at high confidence; observed nameserver `127.0.0.53`. This is an additional live systemd distribution/environment beyond the maintainer's Arch host. |
+| Alpine Linux v3.22 container | Non-systemd container smoke | Passed on 2026-12-26 (6 collectors complete; network-services `Unsupported`) | Kernel `7.0.0-1020-azure` (the GitHub runner's shared host kernel); service manager `not_detected`; issue `SERVICE_MANAGER_UNAVAILABLE`; resolver source is a regular `/etc/resolv.conf` with owner hint `unknown`. This proves the explicit no-systemd degradation path inside an Alpine container, not OpenRC service-manager behavior on a real Alpine VM/host. |
 | Disposable network namespace / VM integration | Isolated integration | Passed on the maintainer's Arch Linux host (2026-12-26; 1/1 passed) | `tests/netns.rs` created a disposable namespace and a dummy interface/address/default route, verified kernel route lookup, removed the test-only route inside the namespace, and validated `ROUTE001-IPV4` evidence. The user-reported run completed in 0.46s; a cleanup guard removes the namespace. It is not run in the default rootless test suite. |
 
 Do not describe an environment as supported merely because the project compiles there or because fixture tests model its behavior. Record the exact distribution, release, kernel, service manager, relevant network stack, test date, and result when live validation is performed.
@@ -56,8 +56,9 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] Expand service-manager state, known resolver targets, resolver read-failure/empty/multi-entry parsing, policy-routing selectors/actions across IPv4 and IPv6, tunnel-style address/routes, and non-systemd degradation fixtures.
 - [x] Add an opt-in disposable network namespace integration test and a manual GitHub Actions job. It explicitly skips when the required tool or namespace privilege is unavailable.
 - [x] Add focused fixtures for unreadable/missing resolver sources, empty files, multiple nameservers, search domains/options, and nameserver deduplication.
-- [ ] Validate manager-specific resolver arrangements and cross-manager combinations on live hosts/VMs.
-- [ ] Live-test another systemd distribution and a non-systemd distribution before claiming broader support.
+- [ ] Validate manager-specific resolver arrangements and cross-manager combinations on live hosts/VMs. `systemd-resolved` is now observed successfully on Ubuntu 24.04.5; NetworkManager, ConnMan, and openresolv still need their own real host/VM configurations.
+- [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS on a GitHub-hosted VM (2026-12-26).
+- [ ] Live-test a non-systemd distribution on a real VM/host; Alpine 3.22 container smoke passed but is not counted as a live OpenRC host.
 
 The exact rule prerequisites and limitations are published in [diagnostic-rules.md](diagnostic-rules.md).
 
@@ -120,7 +121,7 @@ cargo test --test platform_live -- --nocapture
 
 Use the DNS owner that matches the host's real configuration; do not copy the example value blindly. To validate manager-specific arrangements, run this test on separate hosts/VMs where each manager is actually configured. A passing test on one host proves only that host's observed arrangement, not every possible NetworkManager/systemd-resolved/ConnMan/openresolv combination. The test never rewrites `/etc/resolv.conf`, starts/stops services, or changes network settings.
 
-CI adds a live smoke run on the Ubuntu 24.04 GitHub-hosted VM and a non-systemd smoke run inside an Alpine 3.22 container. The Alpine job checks the no-systemd degradation path, but it is deliberately not counted as validation on an actual Alpine/OpenRC host.
+CI live smoke results (2026-12-26): Ubuntu 24.04.5 LTS VM passed with systemd and `systemd-resolved` detected; Alpine Linux v3.22 container passed with `not_detected` and `Unsupported` service discovery. The Alpine job checks the no-systemd degradation path, but it is deliberately not counted as validation on an actual Alpine/OpenRC host.
 
 ## Completion checklist
 
@@ -134,8 +135,8 @@ CI adds a live smoke run on the Ubuntu 24.04 GitHub-hosted VM and a non-systemd 
 - [x] Expand missing/unreadable resolver file, empty-file, multi-nameserver, search-domain/options, and deduplication fixtures.
 - [ ] Validate manager-specific resolver arrangements on live hosts/VMs. The opt-in live harness is now available; each manager still needs a host/VM where that arrangement is genuinely active.
 - [x] Record an actual successful namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
-- [ ] Live-test at least one additional systemd distribution. Ubuntu 24.04 CI smoke coverage is pending; the job has been added but is not yet a recorded pass.
-- [ ] Live-test at least one non-systemd distribution on a real VM/host. The Alpine container smoke job is not a substitute for an OpenRC host.
+- [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS (GitHub Actions VM, 2026-12-26). Ubuntu 24.04 CI smoke coverage is pending; the job has been added but is not yet a recorded pass.
+- [ ] Live-test at least one non-systemd distribution on a real VM/host. Alpine Linux v3.22 container smoke passed, but it is not a substitute for an OpenRC host.
 - [ ] Record exact versions, kernel, service manager, test date, and results for each live host/VM. The Arch namespace run did not capture the precise release/kernel.
 - [x] Add a live platform validation harness and CI smoke jobs for Ubuntu 24.04 (systemd) and Alpine 3.22 (no systemd); keep their results distinct from full-host validation.
 
