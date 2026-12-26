@@ -464,6 +464,7 @@ fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool 
     let snapshot_issues: BTreeSet<_> = route_issues.into_iter().collect();
 
     if result_issues != snapshot_issues
+        || route_issues.len() != result.issue_codes.len()
         || result.items_collected != Some(snapshot.report.routes.len() as u64)
     {
         return false;
