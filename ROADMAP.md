@@ -15,7 +15,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 The GTK4 application already exists as a functional prototype. It will not receive a major visual or interaction redesign while the underlying application contract is still evolving.
 
 1. **Core design:** define the complete target architecture and public contracts in [docs/core-design.md](docs/core-design.md). This is a design proposal, not an implementation claim.
-2. **Core implementation:** the initial Core A contract layer is being added first (typed requests/results/errors/status/events, cancellation, evidence, and versioned snapshots). Core B then connects independent collectors to fakeable platform ports with deadlines and partial-result reporting.
+2. **Core implementation:** Core A contracts are in place. Core B now connects the typed API to seven independent collectors and a fakeable Linux platform adapter with deadlines, cancellation, bounded commands, and partial-result reporting.
 3. **Core operations and validation:** add selective collection, richer route queries, offline snapshot comparison, diagnostic rule coverage, and cross-distribution tests.
 4. **UI/UX redesign:** only after the core exit gates pass, redesign the desktop application around the stable interactive API.
 5. **Network controller:** remains a separate future project with its own safety review; it is not part of the read-only core.
@@ -24,7 +24,7 @@ The GTK4 application already exists as a functional prototype. It will not recei
 
 ## Interactive core implementation status
 
-**Core A — contract foundation: implemented on the feature branch; CI verification pending.**
+**Core A — contract foundation: implemented; CI passed on the Core A revision.**
 
 - [x] Typed inspection request and collector selection.
 - [x] Per-collector result states and machine-readable collection issues.
@@ -33,10 +33,18 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Typed request, snapshot, and fatal inspection errors.
 - [x] Preserve existing `inspect`, `explain_route`, and `diagnose` entry points.
 - [x] Serde deserialization and snapshot validation tests added.
-- [ ] Confirm format, Clippy, tests, and JSON contract behavior in CI.
-- [ ] Connect the contracts to a real inspection engine and independent collectors (Core B).
+- [x] Confirm formatting, Clippy, core tests, and GUI tests in CI on the Core A revision.
 
-**Core B — collector/adapter isolation: not started.** Discovery remains in the existing monolithic implementation until the new port boundaries and fixture tests are introduced.
+**Core B — collector/adapter isolation: implemented on this PR; latest CI pending.**
+
+- [x] Split discovery into seven independently executed collectors.
+- [x] Add fakeable filesystem and typed command platform ports.
+- [x] Add the Linux adapter with no-shell allowlisted subprocesses, output limits, and command deadlines.
+- [x] Add per-collector deadlines, linked cancellation, and partial snapshot outcomes.
+- [x] Route legacy `inspect` and `explain_route` through the engine/platform path.
+- [x] Add fixture coverage for full/partial snapshots, selective collectors, timeout, cancellation, and optional-source skipping.
+- [ ] Verify the combined Core A+B revision in CI.
+- [ ] Perform real-host runtime validation on Arch Linux.
 
 ## Baseline — CLI network inspection
 
