@@ -31,7 +31,7 @@ The discovery layer invokes ip with std::process::Command and fixed arguments. I
 
 Default routes are sorted before more-specific routes for human readability. This is presentation ordering only; it does not claim to reproduce the kernel's complete route-selection process.
 
-The route-explanation command delegates lookup to the kernel. It reports the returned route without attempting to infer a result from interface order, route metrics, or policy rules. The current query supplies only a destination; source address, firewall mark, UID, input interface, and other packet selectors are not specified.
+The route-explanation command delegates lookup to the kernel. It reports the returned route without attempting to infer a result from interface order, route metrics, or policy rules. The current query supplies only a destination; source address, firewall mark, UID, input interface, and other packet selectors are not specified. When the kernel reports `Network is unreachable` or `No route to host`, the command returns a normal lookup result with status `unreachable` and preserves the kernel message. Other command failures remain application errors.
 
 A source may be unavailable or partially readable. Such cases are represented as diagnostics; they should not discard otherwise valid information.
 

@@ -11,7 +11,7 @@ DexInspector is being developed as a standalone project. It gathers a clear snap
 - Inspect IPv4 and IPv6 routes across routing tables.
 - List IPv4 and IPv6 policy-routing rules, including their selectors and lookup actions.
 - Put default routes at the top of the route report.
-- Explain the kernel's selected route for an IPv4 or IPv6 destination using ip route get.
+- Explain the kernel's selected route for an IPv4 or IPv6 destination using ip route get, including a structured unreachable result when the kernel reports no route.
 - Read nameserver, search-domain, and resolver-option entries from /etc/resolv.conf.
 - Print a human-readable report or a versioned JSON document.
 - Report unavailable tools and partial inspection failures instead of silently hiding them.
@@ -46,7 +46,7 @@ The inspection report includes schema_version so other tools can consume it deli
 - dns: nameservers, search domains, resolver options, and the resolver-file source.
 - diagnostics: component-level warnings when a source is unavailable or incomplete.
 
-The route-explanation command also emits a schema-versioned JSON object when --json is supplied. Its fields reflect the kernel's lookup result; optional properties may be absent when iproute2 does not report them.
+The route-explanation command also emits a schema-versioned JSON object when --json is supplied. The `status` field is `resolved` when the kernel returns a route or `unreachable` when it reports `Network is unreachable` or `No route to host`. In the latter case, `error` preserves the kernel message and route-detail fields are null. Other command failures remain application errors rather than being reported as unreachable routes.
 
 The timestamp is Unix seconds in generated_at_unix. The schema is intended for programmatic use by projects such as DexFlux, but it is not yet a stability guarantee for a 1.0 release.
 
