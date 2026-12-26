@@ -1,8 +1,8 @@
 # DexInspector
 
-**A read-only Linux network inspection CLI written in Rust.**
+**A read-only Linux network inspection library and CLI written in Rust.**
 
-DexInspector is being developed as a standalone project. It gathers a clear snapshot of local network state and asks the kernel to resolve individual route lookups. It does not change routes, firewall rules, DNS settings, interfaces, or services.
+DexInspector provides a reusable Rust library for read-only network discovery, alongside a terminal CLI. The CLI calls the same library API that future frontends can consume directly; no consumer needs to spawn or parse the CLI. It gathers a clear snapshot of local network state and asks the kernel to resolve individual route lookups. It does not change routes, firewall rules, DNS settings, interfaces, or services.
 
 ## Current capabilities
 
@@ -37,7 +37,28 @@ The interface inventory and resolver-file inspection use the standard library. I
 - Explain IPv6 route: ./target/release/dex-inspector route explain 2001:4860:4860::8888
 - JSON route result: ./target/release/dex-inspector route explain 8.8.8.8 --json
 
-Run the checks with cargo test, cargo fmt --check, and cargo clippy --all-targets --all-features -- -D warnings.
+## Rust library API
+
+The package exposes a library crate named `dex_inspector`:
+
+- `dex_inspector::inspect(Option<&str>)` returns a structured `Report`.
+- `dex_inspector::explain_route(IpAddr)` returns a structured `RouteLookup`.
+- Public report and lookup models are available under `dex_inspector::model`.
+
+Example:
+
+```rust
+use dex_inspector::inspect;
+
+fn main() {
+    let report = inspect(None).expect("network inspection failed");
+    println!("interfaces: {}", report.interfaces.len());
+}
+```
+
+The library performs read-only discovery. Consumers that need a graphical interface can depend on `dex-inspector` directly and render the returned models without parsing terminal output. GTK dependencies are not part of this package's core dependency graph.
+
+Run the checks with `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, and `cargo test --all-targets`.
 
 ## JSON contract
 
