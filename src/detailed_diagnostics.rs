@@ -166,7 +166,18 @@ pub fn diagnose_snapshot_detailed(
 
     let mut findings = Vec::new();
 
+    let mut represented_issue_indices = BTreeSet::new();
     if let Some(finding) = diagnose_dns(snapshot) {
+        for reference in &finding.evidence {
+            if let Some(index) = reference
+                .field_path
+                .strip_prefix("issues[")
+                .and_then(|value| value.strip_suffix(']'))
+                .and_then(|value| value.parse::<usize>().ok())
+            {
+                represented_issue_indices.insert(index);
+            }
+        }
         findings.push(finding);
     }
 
@@ -182,7 +193,7 @@ pub fn diagnose_snapshot_detailed(
         }
     }
 
-    if let Some(finding) = diagnose_collection_quality(snapshot) {
+    if let Some(finding) = diagnose_collection_quality(snapshot, &represented_issue_indices) {
         findings.push(finding);
     }
 
@@ -390,18 +401,18 @@ fn diagnose_missing_default_route(snapshot: &Snapshot, family: &str) -> Option<D
     })
 }
 
-fn diagnose_collection_quality(snapshot: &Snapshot) -> Option<DetailedFinding> {
-    // This is a valid DNS observation, not a collection-quality failure.
-    // DNS001 represents it directly and the legacy diagnostics API has always
-    // excluded it from the incomplete-inspection warning.
+fn diagnose_collection_quality(
+    snapshot: &Snapshot,
+    represented_issue_indices: &BTreeSet<usize>,
+) -> Option<DetailedFinding> {
+    // Do not repeat an issue already represented by a rule-specific finding.
+    // If that rule was suppressed because its prerequisites were inconsistent,
+    // retain the issue here as an inspection-quality observation.
     let quality_issues: Vec<_> = snapshot
         .issues
         .iter()
         .enumerate()
-        .filter(|(_, issue)| {
-            !(issue.code == "DNS_NAMESERVERS_EMPTY"
-                && issue.collector == Some(CollectorId::DnsConfiguration))
-        })
+        .filter(|(index, _)| !represented_issue_indices.contains(index))
         .collect();
     if quality_issues.is_empty() {
         return None;
@@ -930,7 +941,9 @@ mod tests {
             CollectionIssueSeverity::Warning,
             "resolver file was unavailable",
         );
-        assert!(find_by_code(&diagnose_snapshot_detailed(&snapshot).unwrap(), "DNS001").is_none());
+        let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
+        assert!(find_by_code(&findings, "DNS001").is_none());
+        assert!(find_by_code(&findings, "INSPECT001").is_some());
     }
 
     #[test]
