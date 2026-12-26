@@ -149,9 +149,7 @@ mod tests {
         Evidence, EvidenceSource, RunId, Snapshot, SnapshotMetadata, REPORT_SCHEMA_VERSION,
         SNAPSHOT_SCHEMA_VERSION,
     };
-    use crate::model::{
-        DnsConfig, DnsOwnership, FindingSeverity, NetworkServices, Report,
-    };
+    use crate::model::{DnsConfig, DnsOwnership, FindingSeverity, NetworkServices, Report};
 
     fn snapshot(
         state: CollectorState,
@@ -278,20 +276,11 @@ mod tests {
             &[],
             false,
         );
-        assert!(diagnose_snapshot_detailed(&unavailable)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&unavailable).unwrap().is_empty());
 
-        let mut unselected = snapshot(
-            CollectorState::Complete,
-            &[],
-            &[],
-            true,
-        );
+        let mut unselected = snapshot(CollectorState::Complete, &[], &[], true);
         unselected.collectors.clear();
-        assert!(diagnose_snapshot_detailed(&unselected)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&unselected).unwrap().is_empty());
     }
 
     #[test]
@@ -303,9 +292,7 @@ mod tests {
             true,
         );
 
-        assert!(diagnose_snapshot_detailed(&snapshot)
-            .unwrap()
-            .is_empty());
+        assert!(diagnose_snapshot_detailed(&snapshot).unwrap().is_empty());
     }
 
     #[test]
@@ -324,12 +311,7 @@ mod tests {
 
     #[test]
     fn non_empty_nameserver_list_does_not_create_dns_finding() {
-        let snapshot = snapshot(
-            CollectorState::Complete,
-            &[],
-            &["192.0.2.53"],
-            true,
-        );
+        let snapshot = snapshot(CollectorState::Complete, &[], &["192.0.2.53"], true);
 
         assert!(diagnose_snapshot_detailed(&snapshot)
             .unwrap()
