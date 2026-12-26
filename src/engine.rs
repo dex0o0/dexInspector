@@ -6,13 +6,11 @@
 
 use crate::api::{
     CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult,
-    CollectorState, Evidence, EvidenceSource, InspectionError, InspectionEvent,
-    InspectionOutcome, InspectionRequest, InspectionResult, RunId, Snapshot, SnapshotMetadata,
+    CollectorState, Evidence, EvidenceSource, InspectionError, InspectionEvent, InspectionOutcome,
+    InspectionRequest, InspectionResult, RunId, Snapshot, SnapshotMetadata,
     SNAPSHOT_SCHEMA_VERSION,
 };
-use crate::collectors::{
-    built_in_collectors, Collector, CollectorContext, CollectorExecution,
-};
+use crate::collectors::{built_in_collectors, Collector, CollectorContext, CollectorExecution};
 use crate::model::{
     Diagnostic, DiagnosticSeverity, DnsConfig, DnsOwnership, NetworkServices, Report,
 };
@@ -169,7 +167,10 @@ impl Inspector {
                     .collect(),
             };
 
-            if matches!(result.state, CollectorState::Complete | CollectorState::Partial) {
+            if matches!(
+                result.state,
+                CollectorState::Complete | CollectorState::Partial
+            ) {
                 if let Some(count) = result.items_collected {
                     evidence.push(Evidence {
                         id: format!("collector-{}", collector_id.as_str()),
@@ -192,10 +193,7 @@ impl Inspector {
         }
 
         let duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
-        let completed_at_unix_ms = self
-            .platform
-            .unix_time_ms()
-            .max(started_at_unix_ms);
+        let completed_at_unix_ms = self.platform.unix_time_ms().max(started_at_unix_ms);
         report.generated_at_unix = completed_at_unix_ms / 1_000;
 
         let outcome = if cancellation.is_cancelled()
@@ -229,14 +227,13 @@ impl Inspector {
             evidence,
         };
 
-        snapshot.validate().map_err(|error| InspectionError::Internal {
-            message: format!("engine generated an invalid snapshot: {error}"),
-        })?;
+        snapshot
+            .validate()
+            .map_err(|error| InspectionError::Internal {
+                message: format!("engine generated an invalid snapshot: {error}"),
+            })?;
 
-        observer(InspectionEvent::RunFinished {
-            run_id,
-            outcome,
-        });
+        observer(InspectionEvent::RunFinished { run_id, outcome });
 
         Ok(InspectionResult { outcome, snapshot })
     }
@@ -346,10 +343,7 @@ fn timed_out_execution(collector: CollectorId, timeout: Duration) -> CollectorEx
             code: "COLLECTOR_TIMEOUT".into(),
             collector: Some(collector),
             severity: CollectionIssueSeverity::Warning,
-            message: format!(
-                "collector exceeded its {} ms deadline",
-                timeout.as_millis()
-            ),
+            message: format!("collector exceeded its {} ms deadline", timeout.as_millis()),
         }],
     }
 }
@@ -438,17 +432,20 @@ mod tests {
             files.insert("/sys/class/net/eth0/mtu".into(), "1500".into());
             files.insert("/sys/class/net/eth0/operstate".into(), "up".into());
             files.insert("/sys/class/net/eth0/carrier".into(), "1".into());
-            files.insert(
-                "/etc/resolv.conf".into(),
-                "nameserver 192.0.2.53\n".into(),
-            );
+            files.insert("/etc/resolv.conf".into(), "nameserver 192.0.2.53\n".into());
 
             let mut commands = BTreeMap::new();
             commands.insert(
                 "address".into(),
                 Ok(r#"[{"ifname":"eth0","addr_info":[{"family":"inet","local":"192.0.2.10","prefixlen":24,"scope":"global"}]}]"#.into()),
             );
-            commands.insert("route4".into(), Ok(r#"[{"dst":"default","dev":"eth0","gateway":"192.0.2.1","table":"main"}]"#.into()));
+            commands.insert(
+                "route4".into(),
+                Ok(
+                    r#"[{"dst":"default","dev":"eth0","gateway":"192.0.2.1","table":"main"}]"#
+                        .into(),
+                ),
+            );
             commands.insert("route6".into(), Ok("[]".into()));
             commands.insert("rule4".into(), Ok("[]".into()));
             commands.insert("rule6".into(), Ok("[]".into()));
@@ -459,16 +456,16 @@ mod tests {
                 .chain(ServiceUnit::ROUTING_HELPERS)
                 .chain(ServiceUnit::RESOLVERS)
             {
-                commands.insert(format!("service:{}", unit.unit_name()), Ok(service_output.into()));
+                commands.insert(
+                    format!("service:{}", unit.unit_name()),
+                    Ok(service_output.into()),
+                );
             }
 
             Self {
                 files,
                 commands: Mutex::new(commands),
-                dirs: BTreeMap::from([(
-                    "/sys/class/net".into(),
-                    vec!["eth0".into()],
-                )]),
+                dirs: BTreeMap::from([("/sys/class/net".into(), vec!["eth0".into()])]),
                 existing_paths: vec!["/run/systemd/system".into()],
                 delay_ms: 0,
             }
@@ -477,11 +474,14 @@ mod tests {
 
     impl Platform for FakePlatform {
         fn read_dir_names(&self, path: &str) -> Result<Vec<String>, PlatformError> {
-            self.dirs.get(path).cloned().ok_or_else(|| PlatformError::Io {
-                operation: "read directory",
-                path: path.into(),
-                message: "fixture is missing".into(),
-            })
+            self.dirs
+                .get(path)
+                .cloned()
+                .ok_or_else(|| PlatformError::Io {
+                    operation: "read directory",
+                    path: path.into(),
+                    message: "fixture is missing".into(),
+                })
         }
 
         fn read_text(&self, path: &str) -> Result<Option<String>, PlatformError> {
@@ -522,9 +522,7 @@ mod tests {
                     stdout: output.clone(),
                 }),
                 Some(Err(error)) => Err(error.clone()),
-                None => Err(PlatformError::CommandNotFound {
-                    program: key,
-                }),
+                None => Err(PlatformError::CommandNotFound { program: key }),
             }
         }
 
@@ -622,7 +620,10 @@ mod tests {
             .unwrap();
 
         let events = events.into_inner().unwrap();
-        assert!(matches!(events.first(), Some(InspectionEvent::RunStarted { .. })));
+        assert!(matches!(
+            events.first(),
+            Some(InspectionEvent::RunStarted { .. })
+        ));
         assert!(matches!(
             events.last(),
             Some(InspectionEvent::RunFinished {
