@@ -1,7 +1,7 @@
 mod cli;
 mod render;
 
-use dex_inspector::{explain_route, inspect};
+use dex_inspector::{diagnose, explain_route, inspect};
 use std::process;
 
 fn main() {
@@ -34,6 +34,17 @@ fn run() -> Result<i32, String> {
                 println!("{output}");
             } else {
                 render::print_report(&report);
+            }
+        }
+        cli::CliCommand::Diagnose { json } => {
+            let report = inspect(None)?;
+            let findings = diagnose(&report);
+            if json {
+                let output = serde_json::to_string_pretty(&findings)
+                    .map_err(|error| format!("could not serialize findings: {error}"))?;
+                println!("{output}");
+            } else {
+                render::print_findings(&findings);
             }
         }
         cli::CliCommand::RouteExplain { destination, json } => {
