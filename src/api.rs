@@ -1,0 +1,677 @@
+//! Stable, frontend-neutral contracts for the interactive inspection core.
+//!
+//! These types define requests, outcomes, progress events, cancellation, and
+//! snapshot metadata. The orchestrating engine and collector implementations
+//! are introduced in later core milestones.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::fmt;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+
+pub const DEFAULT_COLLECTOR_TIMEOUT_MS: u64 = 10_000;
+pub const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 3_000;
+pub const DEFAULT_MAX_COMMAND_OUTPUT_BYTES: usize = 1024 * 1024;
+
+const MIN_TIMEOUT_MS: u64 = 100;
+const MAX_COLLECTOR_TIMEOUT_MS: u64 = 300_000;
+const MAX_COMMAND_TIMEOUT_MS: u64 = 120_000;
+const MIN_COMMAND_OUTPUT_BYTES: usize = 1024;
+const MAX_COMMAND_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
+
+/// A stable identifier for one independently executed data collector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectorId {
+    Interfaces,
+    Addresses,
+    Routes,
+    PolicyRules,
+    DnsConfiguration,
+    DnsOwnership,
+    NetworkServices,
+}
+
+impl CollectorId {
+    /// Canonical collector order used for deterministic requests and results.
+    pub const ALL: [Self; 7] = [
+        Self::Interfaces,
+        Self::Addresses,
+        Self::Routes,
+        Self::PolicyRules,
+        Self::DnsConfiguration,
+        Self::DnsOwnership,
+        Self::NetworkServices,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Interfaces => "interfaces",
+            Self::Addresses => "addresses",
+            Self::Routes => "routes",
+            Self::PolicyRules => "policy_rules",
+            Self::DnsConfiguration => "dns_configuration",
+            Self::DnsOwnership => "dns_ownership",
+            Self::NetworkServices => "network_services",
+        }
+    }
+}
+
+impl fmt::Display for CollectorId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// Which collectors an inspection run should execute.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectorSelection {
+    /// Run every collector supported by the selected platform.
+    #[default]
+    All,
+    /// Run only the listed collectors.
+    Only(BTreeSet<CollectorId>),
+}
+
+/// Validated, frontend-neutral input to an inspection run.
+///
+/// The default request performs a full, read-only inspection. Timeout and
+/// output limits are explicit so the engine can enforce resource bounds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InspectionRequest {
+    pub collectors: CollectorSelection,
+    pub interface_filter: Option<String>,
+    pub collector_timeout_ms: u64,
+    pub command_timeout_ms: u64,
+    pub max_command_output_bytes: usize,
+    pub include_optional_sources: bool,
+}
+
+impl Default for InspectionRequest {
+    fn default() -> Self {
+        Self {
+            collectors: CollectorSelection::All,
+            interface_filter: None,
+            collector_timeout_ms: DEFAULT_COLLECTOR_TIMEOUT_MS,
+            command_timeout_ms: DEFAULT_COMMAND_TIMEOUT_MS,
+            max_command_output_bytes: DEFAULT_MAX_COMMAND_OUTPUT_BYTES,
+            include_optional_sources: true,
+        }
+    }
+}
+
+impl InspectionRequest {
+    /// Validate request values before any platform access or process execution.
+    pub fn validate(&self) -> Result<(), RequestValidationError> {
+        if let CollectorSelection::Only(collectors) = &self.collectors {
+            if collectors.is_empty() {
+                return Err(RequestValidationError::EmptyCollectorSelection);
+            }
+        }
+
+        if let Some(name) = &self.interface_filter {
+            let bytes = name.as_bytes();
+            if bytes.is_empty()
+                || bytes.len() > 15
+                || bytes.iter().any(|byte| {
+                    *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace()
+                })
+            {
+                return Err(RequestValidationError::InvalidInterfaceFilter);
+            }
+        }
+
+        if !(MIN_TIMEOUT_MS..=MAX_COLLECTOR_TIMEOUT_MS).contains(&self.collector_timeout_ms) {
+            return Err(RequestValidationError::InvalidCollectorTimeout);
+        }
+
+        if !(MIN_TIMEOUT_MS..=MAX_COMMAND_TIMEOUT_MS).contains(&self.command_timeout_ms) {
+            return Err(RequestValidationError::InvalidCommandTimeout);
+        }
+
+        if self.command_timeout_ms > self.collector_timeout_ms {
+            return Err(RequestValidationError::CommandTimeoutExceedsCollectorTimeout);
+        }
+
+        if !(MIN_COMMAND_OUTPUT_BYTES..=MAX_COMMAND_OUTPUT_BYTES)
+            .contains(&self.max_command_output_bytes)
+        {
+            return Err(RequestValidationError::InvalidCommandOutputLimit);
+        }
+
+        Ok(())
+    }
+
+    /// Return selected collectors in canonical order.
+    pub fn selected_collectors(&self) -> Vec<CollectorId> {
+        match &self.collectors {
+            CollectorSelection::All => CollectorId::ALL.to_vec(),
+            CollectorSelection::Only(selected) => CollectorId::ALL
+                .into_iter()
+                .filter(|collector| selected.contains(collector))
+                .collect(),
+        }
+    }
+}
+
+/// Why an inspection request was rejected before execution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestValidationError {
+    EmptyCollectorSelection,
+    InvalidInterfaceFilter,
+    InvalidCollectorTimeout,
+    InvalidCommandTimeout,
+    CommandTimeoutExceedsCollectorTimeout,
+    InvalidCommandOutputLimit,
+}
+
+impl fmt::Display for RequestValidationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            Self::EmptyCollectorSelection => "collector selection cannot be empty",
+            Self::InvalidInterfaceFilter => {
+                "interface filter must be a valid Linux interface name (1–15 bytes)"
+            }
+            Self::InvalidCollectorTimeout => "collector timeout is outside the allowed range",
+            Self::InvalidCommandTimeout => "command timeout is outside the allowed range",
+            Self::CommandTimeoutExceedsCollectorTimeout => {
+                "command timeout cannot exceed the collector timeout"
+            }
+            Self::InvalidCommandOutputLimit => {
+                "maximum command output size is outside the allowed range"
+            }
+        };
+
+        formatter.write_str(message)
+    }
+}
+
+impl std::error::Error for RequestValidationError {}
+
+/// Status of one collector in an inspection snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectorState {
+    Complete,
+    Partial,
+    Unavailable,
+    Unsupported,
+    TimedOut,
+    Skipped,
+    Cancelled,
+    Failed,
+}
+
+/// Per-collector outcome, retained even when other collectors succeed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollectorResult {
+    pub collector: CollectorId,
+    pub state: CollectorState,
+    pub started_at_unix_ms: Option<u64>,
+    pub duration_ms: Option<u64>,
+    /// None means the collector cannot provide a reliable item count.
+    pub items_collected: Option<u64>,
+    pub issue_codes: Vec<String>,
+}
+
+/// Severity of an issue raised while collecting data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectionIssueSeverity {
+    Info,
+    Warning,
+    Error,
+}
+
+/// A stable, machine-readable collection issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollectionIssue {
+    pub code: String,
+    pub collector: Option<CollectorId>,
+    pub severity: CollectionIssueSeverity,
+    pub message: String,
+}
+
+/// The origin of an evidence item in a snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvidenceSource {
+    Sysfs,
+    IpRoute2,
+    ResolvConf,
+    Systemd,
+    KernelRouteLookup,
+    ImportedSnapshot,
+    Other,
+}
+
+/// An observation with provenance, safe to reference from findings and UI details.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Evidence {
+    /// Unique within its containing snapshot.
+    pub id: String,
+    pub source: EvidenceSource,
+    pub subject: Option<String>,
+    pub observed_at_unix_ms: Option<u64>,
+    pub description: String,
+}
+
+/// Opaque identifier for one inspection run.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RunId(String);
+
+impl RunId {
+    pub fn new(value: impl Into<String>) -> Result<Self, SnapshotValidationError> {
+        let value = value.into();
+        let valid = !value.is_empty()
+            && value.len() <= 128
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+
+        if valid {
+            Ok(Self(value))
+        } else {
+            Err(SnapshotValidationError::InvalidRunId)
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Versioned metadata around one immutable point-in-time report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnapshotMetadata {
+    pub schema_version: u32,
+    pub run_id: RunId,
+    pub started_at_unix_ms: u64,
+    pub completed_at_unix_ms: u64,
+    pub duration_ms: u64,
+}
+
+/// An enriched snapshot. The legacy Report remains embedded unchanged so
+/// existing consumers can migrate without a breaking model rewrite.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub metadata: SnapshotMetadata,
+    pub report: crate::model::Report,
+    pub collectors: Vec<CollectorResult>,
+    pub evidence: Vec<Evidence>,
+}
+
+impl Snapshot {
+    /// Validate envelope invariants after construction or deserialization.
+    pub fn validate(&self) -> Result<(), SnapshotValidationError> {
+        if self.metadata.schema_version != SNAPSHOT_SCHEMA_VERSION {
+            return Err(SnapshotValidationError::UnsupportedSchemaVersion {
+                found: self.metadata.schema_version,
+                supported: SNAPSHOT_SCHEMA_VERSION,
+            });
+        }
+
+        if self.metadata.completed_at_unix_ms < self.metadata.started_at_unix_ms {
+            return Err(SnapshotValidationError::CompletionBeforeStart);
+        }
+
+        let mut collectors = BTreeSet::new();
+        for result in &self.collectors {
+            if !collectors.insert(result.collector) {
+                return Err(SnapshotValidationError::DuplicateCollector(result.collector));
+            }
+        }
+
+        let mut evidence_ids = BTreeSet::new();
+        for item in &self.evidence {
+            if item.id.is_empty() {
+                return Err(SnapshotValidationError::EmptyEvidenceId);
+            }
+            if !evidence_ids.insert(item.id.as_str()) {
+                return Err(SnapshotValidationError::DuplicateEvidenceId(
+                    item.id.clone(),
+                ));
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// Overall result state. Partial and cancelled runs can still contain useful data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InspectionOutcome {
+    Complete,
+    Partial,
+    Cancelled,
+}
+
+/// Final result of one inspection run.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InspectionResult {
+    pub outcome: InspectionOutcome,
+    pub snapshot: Snapshot,
+}
+
+/// Typed progress and lifecycle notifications for interactive frontends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum InspectionEvent {
+    RunStarted {
+        run_id: RunId,
+        collectors: Vec<CollectorId>,
+    },
+    CollectorStarted {
+        run_id: RunId,
+        collector: CollectorId,
+    },
+    CollectorProgress {
+        run_id: RunId,
+        collector: CollectorId,
+        completed: Option<u64>,
+        total: Option<u64>,
+        message: Option<String>,
+    },
+    IssueReported {
+        run_id: RunId,
+        issue: CollectionIssue,
+    },
+    CollectorFinished {
+        run_id: RunId,
+        result: CollectorResult,
+    },
+    RunFinished {
+        run_id: RunId,
+        outcome: InspectionOutcome,
+    },
+}
+
+/// Cloneable cooperative cancellation signal shared with an inspection worker.
+#[derive(Debug, Clone, Default)]
+pub struct CancellationToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancellationToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Request cancellation. Collectors must check this between bounded steps.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+}
+
+/// Fatal errors that prevent a usable inspection result from being produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InspectionError {
+    InvalidRequest(RequestValidationError),
+    PlatformUnavailable { platform: String, reason: String },
+    RequiredCollectorFailed { collector: CollectorId, message: String },
+    Internal { message: String },
+}
+
+impl fmt::Display for InspectionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidRequest(error) => write!(formatter, "invalid inspection request: {error}"),
+            Self::PlatformUnavailable { platform, reason } => {
+                write!(formatter, "platform '{platform}' is unavailable: {reason}")
+            }
+            Self::RequiredCollectorFailed { collector, message } => {
+                write!(formatter, "required collector '{collector}' failed: {message}")
+            }
+            Self::Internal { message } => write!(formatter, "inspection failed: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for InspectionError {}
+
+/// Errors found while validating an imported or newly assembled snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SnapshotValidationError {
+    InvalidRunId,
+    UnsupportedSchemaVersion { found: u32, supported: u32 },
+    CompletionBeforeStart,
+    DuplicateCollector(CollectorId),
+    EmptyEvidenceId,
+    DuplicateEvidenceId(String),
+}
+
+impl fmt::Display for SnapshotValidationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidRunId => formatter.write_str("run identifier is invalid"),
+            Self::UnsupportedSchemaVersion { found, supported } => write!(
+                formatter,
+                "snapshot schema version {found} is unsupported (current: {supported})"
+            ),
+            Self::CompletionBeforeStart => {
+                formatter.write_str("snapshot completion time precedes its start time")
+            }
+            Self::DuplicateCollector(collector) => {
+                write!(formatter, "snapshot contains duplicate collector '{collector}'")
+            }
+            Self::EmptyEvidenceId => formatter.write_str("evidence identifier cannot be empty"),
+            Self::DuplicateEvidenceId(id) => {
+                write!(formatter, "snapshot contains duplicate evidence identifier '{id}'")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SnapshotValidationError {}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CancellationToken, CollectorId, CollectorSelection, CollectorState, InspectionEvent,
+        InspectionOutcome, InspectionRequest, RequestValidationError, RunId, Snapshot,
+        SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
+    };
+    use crate::model::{DnsConfig, DnsOwnership, NetworkServices, Report};
+    use std::collections::BTreeSet;
+
+    fn empty_report() -> Report {
+        Report {
+            schema_version: 1,
+            generated_at_unix: 1,
+            interfaces: Vec::new(),
+            routes: Vec::new(),
+            policy_rules: Vec::new(),
+            network_services: NetworkServices {
+                service_manager: "unknown".into(),
+                network_managers: Vec::new(),
+                routing_helpers: Vec::new(),
+                resolver_services: Vec::new(),
+            },
+            dns_ownership: DnsOwnership {
+                resolver_file: "/etc/resolv.conf".into(),
+                is_symlink: false,
+                symlink_target: None,
+                resolved_target: None,
+                owner_hint: None,
+                confidence: "unknown".into(),
+                evidence: "fixture".into(),
+            },
+            dns: DnsConfig {
+                source: "/etc/resolv.conf".into(),
+                nameservers: Vec::new(),
+                search_domains: Vec::new(),
+                options: Vec::new(),
+            },
+            diagnostics: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn default_request_is_valid_and_selects_all_collectors_in_order() {
+        let request = InspectionRequest::default();
+
+        assert_eq!(request.validate(), Ok(()));
+        assert_eq!(request.selected_collectors(), CollectorId::ALL);
+    }
+
+    #[test]
+    fn selected_collectors_are_returned_in_canonical_order() {
+        let request = InspectionRequest {
+            collectors: CollectorSelection::Only(BTreeSet::from([
+                CollectorId::Routes,
+                CollectorId::Interfaces,
+            ])),
+            ..InspectionRequest::default()
+        };
+
+        assert_eq!(
+            request.selected_collectors(),
+            vec![CollectorId::Interfaces, CollectorId::Routes]
+        );
+    }
+
+    #[test]
+    fn rejects_empty_collector_selection() {
+        let request = InspectionRequest {
+            collectors: CollectorSelection::Only(BTreeSet::new()),
+            ..InspectionRequest::default()
+        };
+
+        assert_eq!(
+            request.validate(),
+            Err(RequestValidationError::EmptyCollectorSelection)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_interface_filter() {
+        let request = InspectionRequest {
+            interface_filter: Some("invalid/interface".into()),
+            ..InspectionRequest::default()
+        };
+
+        assert_eq!(
+            request.validate(),
+            Err(RequestValidationError::InvalidInterfaceFilter)
+        );
+    }
+
+    #[test]
+    fn rejects_command_timeout_larger_than_collector_timeout() {
+        let request = InspectionRequest {
+            collector_timeout_ms: 1_000,
+            command_timeout_ms: 2_000,
+            ..InspectionRequest::default()
+        };
+
+        assert_eq!(
+            request.validate(),
+            Err(RequestValidationError::CommandTimeoutExceedsCollectorTimeout)
+        );
+    }
+
+    #[test]
+    fn cancellation_is_shared_between_token_clones() {
+        let token = CancellationToken::new();
+        let worker_token = token.clone();
+
+        assert!(!worker_token.is_cancelled());
+        token.cancel();
+        assert!(worker_token.is_cancelled());
+    }
+
+    #[test]
+    fn snapshot_round_trips_through_json_and_validates() {
+        let snapshot = Snapshot {
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("test-run_01").unwrap(),
+                started_at_unix_ms: 1_000,
+                completed_at_unix_ms: 1_250,
+                duration_ms: 250,
+            },
+            report: empty_report(),
+            collectors: vec![super::CollectorResult {
+                collector: CollectorId::Interfaces,
+                state: CollectorState::Complete,
+                started_at_unix_ms: Some(1_000),
+                duration_ms: Some(12),
+                items_collected: Some(2),
+                issue_codes: Vec::new(),
+            }],
+            evidence: Vec::new(),
+        };
+
+        snapshot.validate().unwrap();
+        let encoded = serde_json::to_string(&snapshot).unwrap();
+        let decoded: Snapshot = serde_json::from_str(&encoded).unwrap();
+        decoded.validate().unwrap();
+        assert_eq!(decoded.metadata.run_id.as_str(), "test-run_01");
+    }
+
+    #[test]
+    fn rejects_duplicate_collectors_in_snapshot() {
+        let snapshot = Snapshot {
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("duplicate-check").unwrap(),
+                started_at_unix_ms: 10,
+                completed_at_unix_ms: 20,
+                duration_ms: 10,
+            },
+            report: empty_report(),
+            collectors: vec![
+                super::CollectorResult {
+                    collector: CollectorId::Interfaces,
+                    state: CollectorState::Complete,
+                    started_at_unix_ms: None,
+                    duration_ms: None,
+                    items_collected: None,
+                    issue_codes: Vec::new(),
+                },
+                super::CollectorResult {
+                    collector: CollectorId::Interfaces,
+                    state: CollectorState::Skipped,
+                    started_at_unix_ms: None,
+                    duration_ms: None,
+                    items_collected: None,
+                    issue_codes: Vec::new(),
+                },
+            ],
+            evidence: Vec::new(),
+        };
+
+        assert!(matches!(
+            snapshot.validate(),
+            Err(super::SnapshotValidationError::DuplicateCollector(
+                CollectorId::Interfaces
+            ))
+        ));
+    }
+
+    #[test]
+    fn progress_events_are_machine_readable() {
+        let event = InspectionEvent::RunFinished {
+            run_id: RunId::new("run-123").unwrap(),
+            outcome: InspectionOutcome::Partial,
+        };
+
+        let value = serde_json::to_value(event).unwrap();
+        assert_eq!(value["event"], "run_finished");
+        assert_eq!(value["outcome"], "partial");
+    }
+}
