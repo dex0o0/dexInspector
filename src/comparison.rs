@@ -54,7 +54,7 @@ pub struct SnapshotChange {
     pub after_evidence: Vec<String>,
 }
 
-/// Coverage omitted because the source was not complete in both snapshots.
+/// Coverage omitted because source completeness or request scope was insufficient.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotComparisonOmission {
     pub collector: CollectorId,
@@ -114,8 +114,9 @@ impl std::error::Error for SnapshotComparisonError {}
 /// Compare two snapshots without touching the host or performing live I/O.
 ///
 /// Entity additions, removals, and modifications are emitted only for
-/// collectors that are Complete in both snapshots. This conservative rule
-/// prevents partial or uncollected data from being reported as removals.
+/// collectors that are Complete in both snapshots. Interface, address, and
+/// route data must also have identical, known request scope. This prevents
+/// partial, uncollected, or differently filtered data from being reported as removals.
 pub fn compare_snapshots(
     before: &Snapshot,
     after: &Snapshot,
@@ -738,7 +739,7 @@ mod tests {
     #[test]
     fn unknown_legacy_scope_suppresses_scope_sensitive_snapshot_comparison() {
         let before = complete_snapshot("before-unknown-scope", report());
-        let mut after = complete_snapshot("after-known-scope", report());
+        let after = complete_snapshot("after-known-scope", report());
         let mut before = before;
         before.scope = None;
 
