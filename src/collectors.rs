@@ -9,15 +9,15 @@ use crate::api::{
     InspectionRequest,
 };
 use crate::model::{
-    Diagnostic, DiagnosticSeverity, DnsConfig, DnsOwnership, InterfaceAddress, NetworkInterface,
-    NetworkServices, PolicyRule, Report, Route, SystemdUnitStatus,
+    DnsConfig, DnsOwnership, InterfaceAddress, NetworkInterface, NetworkServices, PolicyRule,
+    Report, Route, SystemdUnitStatus,
 };
 use crate::platform::{
     AddressFamily, Platform, PlatformCommand, PlatformError, ServiceUnit,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 const SYSFS_NET: &str = "/sys/class/net";
@@ -257,7 +257,15 @@ impl Collector for RoutesCollector {
                 },
                 Err(error) => {
                     failed_families += 1;
-                    issues.push(platform_issue(self.id(), error));
+                    issues.push(issue(
+                        self.id(),
+                        if label == "ipv4" {
+                            "ROUTES_IPV4_QUERY_FAILED"
+                        } else {
+                            "ROUTES_IPV6_QUERY_FAILED"
+                        },
+                        error.to_string(),
+                    ));
                 }
             }
         }
@@ -325,7 +333,15 @@ impl Collector for PolicyRulesCollector {
                 },
                 Err(error) => {
                     failed_families += 1;
-                    issues.push(platform_issue(self.id(), error));
+                    issues.push(issue(
+                        self.id(),
+                        if label == "ipv4" {
+                            "RULES_IPV4_QUERY_FAILED"
+                        } else {
+                            "RULES_IPV6_QUERY_FAILED"
+                        },
+                        error.to_string(),
+                    ));
                 }
             }
         }
