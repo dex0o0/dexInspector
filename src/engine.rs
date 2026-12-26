@@ -970,5 +970,15 @@ mod tests {
             .routes
             .iter()
             .all(|route: &Route| route.device.as_deref() == Some("eth0")));
+        assert_eq!(
+            result
+                .snapshot
+                .scope
+                .as_ref()
+                .unwrap()
+                .interface_filter
+                .as_deref(),
+            Some("eth0")
+        );
     }
 }
