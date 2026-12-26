@@ -1,6 +1,6 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub schema_version: u32,
     pub generated_at_unix: u64,
@@ -13,7 +13,7 @@ pub struct Report {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetworkInterface {
     pub name: String,
     pub index: Option<u32>,
@@ -24,7 +24,7 @@ pub struct NetworkInterface {
     pub addresses: Vec<InterfaceAddress>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InterfaceAddress {
     pub family: String,
     pub local: String,
@@ -33,7 +33,7 @@ pub struct InterfaceAddress {
     pub label: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Route {
     pub family: String,
     pub destination: String,
@@ -46,7 +46,7 @@ pub struct Route {
     pub route_type: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PolicyRule {
     pub family: String,
     pub priority: Option<u32>,
@@ -66,14 +66,14 @@ pub struct PolicyRule {
     pub protocol: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RouteLookupStatus {
     Resolved,
     Unreachable,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouteLookup {
     pub schema_version: u32,
     pub queried_destination: String,
@@ -88,7 +88,7 @@ pub struct RouteLookup {
     pub uid: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SystemdUnitStatus {
     pub unit: String,
     pub load_state: Option<String>,
@@ -96,7 +96,7 @@ pub struct SystemdUnitStatus {
     pub sub_state: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetworkServices {
     pub service_manager: String,
     pub network_managers: Vec<SystemdUnitStatus>,
@@ -104,7 +104,7 @@ pub struct NetworkServices {
     pub resolver_services: Vec<SystemdUnitStatus>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DnsOwnership {
     pub resolver_file: String,
     pub is_symlink: bool,
@@ -115,7 +115,7 @@ pub struct DnsOwnership {
     pub evidence: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DnsConfig {
     pub source: String,
     pub nameservers: Vec<String>,
@@ -123,21 +123,21 @@ pub struct DnsConfig {
     pub options: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
     pub severity: DiagnosticSeverity,
     pub component: String,
     pub message: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DiagnosticSeverity {
     Warning,
 }
 
 /// A rule-based observation derived from a collected network snapshot.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
     /// Stable identifier for consumers that want to handle specific rules.
     pub code: String,
@@ -150,7 +150,7 @@ pub struct Finding {
 
 /// Finding severity is intentionally conservative until rules have broader
 /// cross-distribution validation.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FindingSeverity {
     Info,

@@ -1,14 +1,50 @@
 # DexInspector Roadmap
 
-DexInspector is a read-only Linux network inspection tool with a reusable Rust core, CLI, and optional native desktop frontend. The roadmap prioritizes trustworthy system discovery, a shared core API, and a desktop interface that never silently changes system state.
+DexInspector is a read-only Linux network inspection tool with a reusable Rust core, CLI, and optional native desktop frontend. The next priority is to complete the interactive core contract and implementation before a substantial desktop UI/UX redesign. Every frontend must use the same engine and domain models.
 
 ## Project principles
 
 - **Read-only by default:** discovery must never change interfaces, routes, policy rules, DNS, firewall state, or services.
-- **One source of truth:** CLI and GUI consume the same Rust core models and discovery functions.
+- **One source of truth:** CLI and GUI consume the same typed core requests, events, results, and domain models.
 - **Keep the CLI lightweight:** GTK dependencies belong only to the separate GUI package, never to the core library or CLI.
 - **Evidence over guesses:** report the source and confidence of inferred ownership; do not claim a service controls DNS merely because it is running.
 - **No background daemon in the initial desktop release:** refresh on demand and keep system inspection transparent.
+
+## Execution order from the current baseline
+
+The GTK4 application already exists as a functional prototype. It will not receive a major visual or interaction redesign while the underlying application contract is still evolving.
+
+1. **Core design:** define the complete target architecture and public contracts in [docs/core-design.md](docs/core-design.md). This is a design proposal, not an implementation claim.
+2. **Core implementation:** Core A contracts are in place. Core B now connects the typed API to seven independent collectors and a fakeable Linux platform adapter with deadlines, cancellation, bounded commands, and partial-result reporting.
+3. **Core operations and validation:** add selective collection, richer route queries, offline snapshot comparison, diagnostic rule coverage, and cross-distribution tests.
+4. **UI/UX redesign:** only after the core exit gates pass, redesign the desktop application around the stable interactive API.
+5. **Network controller:** remains a separate future project with its own safety review; it is not part of the read-only core.
+
+**Current focus:** core architecture and implementation. UI changes beyond correctness fixes and compatibility updates are deferred.
+
+## Interactive core implementation status
+
+**Core A — contract foundation: implemented; CI passed on the Core A revision.**
+
+- [x] Typed inspection request and collector selection.
+- [x] Per-collector result states and machine-readable collection issues.
+- [x] Evidence provenance and versioned snapshot envelope.
+- [x] Progress/lifecycle event types and shared cancellation token.
+- [x] Typed request, snapshot, and fatal inspection errors.
+- [x] Preserve existing `inspect`, `explain_route`, and `diagnose` entry points.
+- [x] Serde deserialization and snapshot validation tests added.
+- [x] Confirm formatting, Clippy, core tests, and GUI tests in CI on the Core A revision.
+
+**Core B — collector/adapter isolation: implemented on this PR; combined CI passed.**
+
+- [x] Split discovery into seven independently executed collectors.
+- [x] Add fakeable filesystem and typed command platform ports.
+- [x] Add the Linux adapter with no-shell allowlisted subprocesses, output limits, and command deadlines.
+- [x] Add per-collector deadlines, linked cancellation, and partial snapshot outcomes.
+- [x] Route legacy `inspect` and `explain_route` through the engine/platform path.
+- [x] Add fixture coverage for full/partial snapshots, selective collectors, timeout, cancellation, and optional-source skipping.
+- [x] Verify formatting, Clippy, core tests, and GUI tests in CI (run `51928057835`).
+- [ ] Perform real-host runtime validation on Arch Linux.
 
 ## Baseline — CLI network inspection
 
@@ -68,7 +104,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Milestone 3 — Native GTK4 desktop application
 
-**Status: Initial read-only frontend implemented; validation and refinement in progress**
+**Status: Functional prototype implemented; major UI/UX redesign intentionally deferred until the core gates pass.**
 
 ### Initial foundation
 - [x] Add a separate <code>gui/</code> package depending on the shared library.
@@ -80,9 +116,10 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 - [x] Keep the GUI read-only and preserve the CLI as a first-class interface.
 - [x] Add GTK development dependencies and GUI checks to CI.
 
-### Follow-up work
+### Deferred until core completion
 - [ ] Validate build and runtime behavior on the maintainer's Arch Linux desktop.
-- [ ] Refine density, layout, and detailed interface/route views after real-device feedback.
+- [ ] Redesign navigation, density, layout, and detailed interface/route exploration around the stable core API.
+- [ ] Add interactive progress, cancellation, selective inspection, evidence drill-down, and snapshot comparison.
 - [ ] Improve partial-data presentation and diagnostics filtering.
 - [ ] Add focused UI/helper tests where they provide value without requiring a display server.
 

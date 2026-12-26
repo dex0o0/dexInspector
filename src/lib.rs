@@ -6,11 +6,25 @@
 
 #![forbid(unsafe_code)]
 
+pub mod api;
+mod collectors;
 mod diagnostics;
 mod discovery;
+mod engine;
+mod platform;
 
 /// Public data models returned by the inspection and diagnostics APIs.
 pub mod model;
 
 pub use diagnostics::diagnose;
 pub use discovery::{explain_route, inspect};
+pub use engine::Inspector;
+
+pub use api::{
+    CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult,
+    CollectorSelection, CollectorState, Evidence, EvidenceSource, InspectionError, InspectionEvent,
+    InspectionOutcome, InspectionRequest, InspectionResult, RequestValidationError, RunId,
+    Snapshot, SnapshotMetadata, SnapshotValidationError, DEFAULT_COLLECTOR_TIMEOUT_MS,
+    DEFAULT_COMMAND_TIMEOUT_MS, DEFAULT_MAX_COMMAND_OUTPUT_BYTES, REPORT_SCHEMA_VERSION,
+    SNAPSHOT_SCHEMA_VERSION,
+};

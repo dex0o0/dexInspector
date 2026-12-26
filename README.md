@@ -161,7 +161,17 @@ The current repository API includes:
 - <code>dex_inspector::diagnose(&Report)</code> for conservative findings derived from an existing snapshot.
 - Public report, route-lookup, and finding models under <code>dex_inspector::model</code>.
 
-The published crates.io <code>0.1.0</code> package contains only the first two functions. The diagnostics API is available from the current repository source and will be included in a subsequent crates.io release.
+The repository source also exposes the interactive inspection engine:
+
+- <code>Inspector::linux()</code> creates the Linux engine.
+- <code>Inspector::run(InspectionRequest)</code> executes selected collectors and returns a versioned <code>InspectionResult</code>, including partial outcomes.
+- <code>Inspector::run_with_observer(...)</code> emits typed lifecycle and issue events; a shared <code>CancellationToken</code> lets the caller cancel an active run.
+- <code>InspectionRequest</code> controls collector selection, interface filtering, per-collector and per-command deadlines, command-output limits, and optional sources.
+- <code>Snapshot</code> retains the legacy <code>Report</code>, per-collector states, structured collection issues, and evidence provenance.
+
+The engine uses independent Linux collectors behind an internal platform adapter. CLI/library entry points and the GTK prototype consume the same report models. The published crates.io <code>0.1.0</code> package predates this API and these engine capabilities; dependency users need a later crates.io release to use them.
+
+The published crates.io <code>0.1.0</code> package predates the diagnostics and interactive-core APIs. Those additions will be available to dependency users only in a later crates.io release.
 
 The library is read-only and has no terminal UI or GTK dependency. It is designed for other Rust applications to consume the report and finding models directly.
 

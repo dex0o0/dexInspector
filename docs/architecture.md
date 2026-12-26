@@ -4,21 +4,31 @@
 
 DexInspector is a standalone Linux network-inspection tool. It explains the machine's current network state before any future feature considers changing that state.
 
-The current implementation consists of a reusable synchronous Rust library, a lightweight CLI, and a separate GTK4 desktop package. Both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess.
+The current implementation consists of a reusable Rust inspection engine, a lightweight CLI, and a separate GTK4 desktop package. The engine runs independent collectors through an internal Linux platform adapter, and both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess. Core A contracts and the Core B engine/collector boundary are implemented, and the combined Core A+B CI run passed.
+
+## Target core architecture
+
+The target design for the complete interactive application is specified in [core-design.md](core-design.md). The current engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, lifecycle/issue events, and partial snapshots. Remaining core work includes richer per-collector progress, route-query selectors, snapshot comparison/import tooling, broader diagnostic evidence, and cross-distribution validation.
+
+The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
+
+The existing `inspect`, `explain_route`, and `diagnose` functions remain compatibility entry points while the richer API is introduced additively. The first implementation stays in the current root library package; a workspace split is not justified until another platform adapter or independent package consumer exists.
 
 ## Components
 
-- **Library API:** exposes structured report models, `inspect`, `explain_route`, and the pure `diagnose` analyzer for Rust frontends.
+- **Library API:** exposes structured report models, compatibility functions (`inspect`, `explain_route`, and `diagnose`), plus `Inspector`, typed requests, snapshots, outcomes, events, and cancellation.
 - **CLI binary:** parses inspection, diagnostics, and route-explanation commands and selects text or JSON output by calling the library.
 - **GTK4 frontend:** presents the report in a native desktop window, supports manual refresh, and requests destination-only route lookups through the shared API.
-- **Discovery:** reads link metadata from sysfs, address/route/policy-rule data from iproute2 JSON output, resolver configuration from `/etc/resolv.conf`, and optional service state from read-only systemctl queries.
+- **Inspection engine:** validates requests, runs selected collectors in deterministic order, emits lifecycle/issue events, enforces collector deadlines, and assembles full or partial snapshots.
+- **Collectors:** independently gather interfaces, addresses, routes, policy rules, DNS configuration, resolver ownership, and service state. Each collector returns its own status and issues.
+- **Linux platform adapter:** provides fakeable filesystem operations and a closed set of typed `iproute2`/`systemd` commands. Child commands are executed without a shell, with bounded output, deadlines, and cancellation.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
 - **Diagnostics engine:** evaluates an already collected `Report` using deterministic rules. It performs no system calls and returns findings with stable codes, severity, evidence, and cautious recommendations.
-- **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers.
+- **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers. The additive `api` module defines typed inspection requests, collector selection/outcomes, collection issues, evidence provenance, snapshot envelopes, progress events, cancellation tokens, and typed errors.
 - **Renderer:** prints a human-readable summary in the CLI. JSON serialization uses the same model structures.
 
-The discovery layer invokes `ip` and `systemctl` with fixed argument arrays through `std::process::Command`. It does not use a shell and does not accept arbitrary commands from the user. Route destinations are parsed as IP addresses before they are passed to `ip route get`. Argument parsing and terminal formatting remain in the CLI, so frontends consume the same models without depending on terminal output.
+The platform adapter maps a closed `PlatformCommand` enum to fixed executable/argument combinations. It does not use a shell and does not accept arbitrary commands from callers. Route destinations are typed as `IpAddr` before a lookup request is formed. The adapter reads stdout and stderr concurrently, caps captured output, polls child completion, and kills the child on timeout or cancellation. Filesystem and command operations are behind the internal `Platform` trait so collector tests can use fixtures without reading or changing the host.
 
 ## Package boundaries
 
@@ -37,7 +47,12 @@ The package is named `dex-inspector`; its Rust library crate is `dex_inspector`.
 - `inspect(Option<&str>) -> Result<Report, String>` collects the current system snapshot. An optional interface name filters the interface list and associated routes.
 - `explain_route(IpAddr) -> Result<RouteLookup, String>` asks the kernel for a destination-only route lookup.
 - `diagnose(&Report) -> Vec<Finding>` evaluates the supplied snapshot only; it does not refresh the host or make changes.
-- Public report, lookup, and finding structures are exposed under `dex_inspector::model`.
+- `Inspector::linux() -> Result<Inspector, InspectionError>` creates the Linux engine. `run` executes a request; `run_with_observer` emits typed lifecycle and issue events and accepts a cancellation token.
+- `InspectionRequest` supports full or selected collectors, interface filtering, command/collector deadlines, output bounds, and optional-source selection.
+- `Snapshot` wraps the existing `Report` with versioned metadata, per-collector outcomes, structured issues, and evidence provenance. `validate` checks schema versions, timestamp order, unique collectors, and evidence identifiers.
+- Existing report models support Serde deserialization as well as serialization, enabling validated offline snapshot import.
+
+The legacy functions remain compatibility entry points and now call the same collector engine/platform path.
 
 The library has no GTK or terminal-rendering dependency. The CLI and GUI call this API directly rather than invoke the CLI as a subprocess or parse its output.
 
@@ -98,7 +113,7 @@ A source may be unavailable or partially readable. Such cases are represented as
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification, systemd status parsing, route ordering, diagnostic rule fixtures, a GTK finding-formatting helper test, and a compile-time check of the public library API.
+The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification (including relative symlinks), systemd status parsing, route ordering, diagnostic rule fixtures, fake-platform engine tests for complete/partial/selective/timed-out/cancelled runs, bounded-output/cancellation tests, a GTK finding-formatting helper test, and compile-time checks of the public library API. Combined Core A+B CI passed on run `51928057835`.
 
 The maintainer has validated the discovery report on Arch Linux. The initial GTK4 frontend still requires runtime validation on the maintainer's desktop. Cross-distribution and non-systemd validation remain future work. A successful CI result for a given commit should be verified from that commit's GitHub Actions run rather than inferred from the presence of the workflow file.
 
