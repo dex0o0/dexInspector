@@ -766,6 +766,55 @@ mod tests {
     }
 
     #[test]
+    fn collection_issue_evidence_ids_follow_snapshot_order_across_collectors() {
+        let mut fake = FakePlatform::fixture();
+        fake.files
+            .insert("/etc/resolv.conf".into(), "# empty resolver".into());
+        fake.commands.lock().unwrap().insert(
+            "route6".into(),
+            Err(PlatformError::CommandNotFound {
+                program: "ip".into(),
+            }),
+        );
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::Routes, CollectorId::DnsConfiguration]
+                        .into_iter()
+                        .collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.snapshot.issues.len(), 2);
+        for (index, issue) in result.snapshot.issues.iter().enumerate() {
+            let collector = issue.collector.unwrap();
+            let expected_id = format!("issue-{}-{index}", collector.as_str());
+            assert!(result
+                .snapshot
+                .evidence
+                .iter()
+                .any(|item| item.id == expected_id));
+        }
+
+        let findings = crate::detailed_diagnostics::diagnose_snapshot_detailed(&result.snapshot)
+            .unwrap();
+        let inspection_finding = findings
+            .iter()
+            .find(|finding| finding.code == "INSPECT001")
+            .unwrap();
+        inspection_finding
+            .validate_against(&result.snapshot)
+            .unwrap();
+        assert!(findings.iter().any(|finding| finding.code == "DNS001"));
+    }
+
+    #[test]
     fn resolver_collection_keeps_multiple_entries_and_deduplicates_values() {
         let mut fake = FakePlatform::fixture();
         fake.files.insert(
