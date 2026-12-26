@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let first = loop {
         match receiver.recv()? {
             Message::Event(event) => print_event(event),
-            Message::Finished(result) => break *result?,
+            Message::Finished(result) => break (*result)?,
         }
     };
 
