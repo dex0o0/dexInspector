@@ -6,6 +6,9 @@ pub enum CliCommand {
         json: bool,
         interface: Option<String>,
     },
+    Diagnose {
+        json: bool,
+    },
     RouteExplain {
         destination: IpAddr,
         json: bool,
@@ -20,6 +23,10 @@ pub fn parse(args: &[String]) -> Result<CliCommand, String> {
 
     if args.first().is_some_and(|arg| arg == "route") {
         return parse_route_command(args);
+    }
+
+    if args.first().is_some_and(|arg| arg == "diagnose") {
+        return parse_diagnose_command(args);
     }
 
     parse_inspect_command(args)
@@ -71,6 +78,19 @@ fn parse_inspect_command(args: &[String]) -> Result<CliCommand, String> {
     Ok(CliCommand::Inspect { json, interface })
 }
 
+fn parse_diagnose_command(args: &[String]) -> Result<CliCommand, String> {
+    let mut json = false;
+
+    for argument in args.iter().skip(1) {
+        match argument.as_str() {
+            "--json" | "-j" => json = true,
+            value => return Err(format!("unknown diagnose argument: {value}")),
+        }
+    }
+
+    Ok(CliCommand::Diagnose { json })
+}
+
 fn parse_route_command(args: &[String]) -> Result<CliCommand, String> {
     if args.get(1).map(String::as_str) != Some("explain") {
         return Err("usage: dex-inspector route explain <IP-ADDRESS> [--json]".into());
@@ -96,19 +116,45 @@ fn parse_route_command(args: &[String]) -> Result<CliCommand, String> {
 
 pub fn help_text() -> &'static str {
     concat!(
-        "DexInspector — read-only Linux network inspection\n\n",
-        "USAGE:\n",
-        "    dex-inspector [inspect] [OPTIONS]\n",
-        "    dex-inspector route explain <IP-ADDRESS> [--json]\n\n",
-        "INSPECT OPTIONS:\n",
-        "    -i, --interface NAME   Show one interface and its routes\n",
-        "    -j, --json             Print the versioned JSON report\n",
-        "    -h, --help             Print this help text\n",
-        "    -V, --version          Print the application version\n\n",
-        "ROUTE COMMANDS:\n",
-        "    route explain ADDRESS  Ask the kernel which route it would use\n",
-        "                           for a destination-only lookup\n\n",
-        "All commands are read-only and do not change network state.\n"
+        "DexInspector — read-only Linux network inspection
+
+",
+        "USAGE:
+",
+        "    dex-inspector [inspect] [OPTIONS]
+",
+        "    dex-inspector diagnose [--json]
+",
+        "    dex-inspector route explain <IP-ADDRESS> [--json]
+
+",
+        "INSPECT OPTIONS:
+",
+        "    -i, --interface NAME   Show one interface and its routes
+",
+        "    -j, --json             Print the versioned JSON report
+",
+        "    -h, --help             Print this help text
+",
+        "    -V, --version          Print the application version
+
+",
+        "DIAGNOSTICS:
+",
+        "    diagnose               Analyze the collected snapshot without changing it
+",
+        "                           Add --json for structured findings
+
+",
+        "ROUTE COMMANDS:
+",
+        "    route explain ADDRESS  Ask the kernel which route it would use
+",
+        "                           for a destination-only lookup
+
+",
+        "All commands are read-only and do not change network state.
+"
     )
 }
 
@@ -159,6 +205,27 @@ mod tests {
     #[test]
     fn rejects_missing_interface_value() {
         assert!(parse(&args(&["--interface"])).is_err());
+    }
+
+    #[test]
+    fn parses_diagnose_command() {
+        assert_eq!(
+            parse(&args(&["diagnose"])).unwrap(),
+            CliCommand::Diagnose { json: false }
+        );
+    }
+
+    #[test]
+    fn parses_json_diagnose_command() {
+        assert_eq!(
+            parse(&args(&["diagnose", "--json"])).unwrap(),
+            CliCommand::Diagnose { json: true }
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_diagnose_arguments() {
+        assert!(parse(&args(&["diagnose", "--apply"])).is_err());
     }
 
     #[test]
