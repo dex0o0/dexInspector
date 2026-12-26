@@ -9,9 +9,9 @@ This document records what is validated today and defines the evidence and envir
 | Arch Linux on the maintainer's machine | Live host | Completed for the current seven-collector inspection | The Linux adapter successfully collected interfaces, addresses, routes, policy rules, DNS configuration, resolver ownership, and network-service state in the observed run. The run reported all seven collectors complete, zero collection issues, and no offline findings. |
 | GitHub Actions `ubuntu-latest` | CI | Passed on implementation commit `8f89768cd01b0f48b7f5f9948d103b0cce0ab0e4` (2026-12-26): core/GUI formatting, core/GUI Clippy, 87 library tests, 12 CLI tests, 5 public API tests, and 1 GTK test all passed. | This is automated CI validation, not a live compatibility test of multiple Ubuntu network-manager configurations. The opt-in privileged namespace job was skipped in the default PR event and has not yet been recorded as a live integration run. |
 | Fake-platform and parser fixtures | Unit tests | Expanded in this PR | Includes detailed DNS/route/issue provenance rules, family-specific route coverage and issue ownership, unreadable/missing/empty resolver sources, multiple nameservers with search-domain/options parsing, systemd active/inactive/missing states, non-systemd degradation, policy-rule actions and IPv4/IPv6 selectors, and tunnel-style interface/route shapes. These remain model/parser fixtures, not live validation of the corresponding services. |
-| Additional systemd distribution | Live VM/host | Not yet recorded | Required before claiming broader live support. Debian stable or Fedora are candidate targets, not yet validated. |
-| Non-systemd distribution | Live VM/host | Not yet recorded | Required to verify service discovery degrades explicitly and collectors remain useful without systemd. Alpine with OpenRC is a candidate, not yet validated. |
-| Disposable network namespace / VM integration | Isolated integration | Opt-in test implemented; live run not yet recorded | `tests/netns.rs` creates a disposable namespace and a dummy interface/address/default route, verifies kernel route lookup, removes the test-only route inside the namespace, and validates `ROUTE001-IPV4` evidence. A cleanup guard removes the namespace. It is not run in the default rootless test suite. |
+| Ubuntu 24.04 GitHub Actions runner | Live VM smoke (pending this PR's CI) | Harness and job added; result pending | The opt-in live test asserts that systemd is detected and records the actual resolver arrangement on the hosted Ubuntu VM. This supplements the maintainer's Arch Linux host run. |
+| Alpine 3.22 | Non-systemd container smoke (pending this PR's CI) | Harness and job added; result pending | The test asserts explicit `not_detected` / `Unsupported` service-manager behavior and keeps the other collectors inspectable. This is a container smoke test, not a live OpenRC host validation; an OpenRC VM/host is still required. |
+| Disposable network namespace / VM integration | Isolated integration | Passed on the maintainer's Arch Linux host (2026-12-26; 1/1 passed) | `tests/netns.rs` created a disposable namespace and a dummy interface/address/default route, verified kernel route lookup, removed the test-only route inside the namespace, and validated `ROUTE001-IPV4` evidence. The user-reported run completed in 0.46s; a cleanup guard removes the namespace. It is not run in the default rootless test suite. |
 
 Do not describe an environment as supported merely because the project compiles there or because fixture tests model its behavior. Record the exact distribution, release, kernel, service manager, relevant network stack, test date, and result when live validation is performed.
 
@@ -99,7 +99,28 @@ Use disposable Linux network namespaces for tests that need real kernel route be
 6. Removes the namespace with a cleanup guard on success or test failure.
 7. Never changes host addresses, routes, resolver configuration, firewall, NetworkManager profile, or service state.
 
-Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture`. The GitHub Actions workflow exposes this check as a manual `workflow_dispatch` input named `run_netns_integration`. Ordinary unit tests remain rootless, offline, deterministic, and independent of the live network. A successful privileged namespace run has not yet been recorded in the validation matrix.
+Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture`. The GitHub Actions workflow exposes this check as a manual `workflow_dispatch` input named `run_netns_integration`. Ordinary unit tests remain rootless, offline, deterministic, and independent of the live network. The maintainer ran `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test --test netns -- --nocapture` on Arch Linux on 2026-12-26; the result was `1 passed; 0 failed` (0.46s). The exact Arch release and kernel version were not captured in that run.
+
+## Live platform and resolver validation harness
+
+`tests/platform_live.rs` is an opt-in, read-only test for a real Linux environment. It runs the default inspection, validates the resulting snapshot, and prints the distribution, kernel release, service-manager collector result, resolver symlink/canonical target, owner hint, and collection issues as JSON. Set `DEX_INSPECTOR_LIVE_VALIDATION=1` to enable it. Optional expectations turn observations into assertions:
+
+- `DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd` asserts systemd discovery.
+- `DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=not_detected` asserts the explicit non-systemd degradation path.
+- `DEX_INSPECTOR_EXPECT_DNS_OWNER` can assert `systemd-resolved`, `NetworkManager`, `ConnMan`, `resolvconf/openresolv`, or `unknown` for the resolver arrangement actually configured on that host.
+
+Example on a target systemd host:
+
+```sh
+DEX_INSPECTOR_LIVE_VALIDATION=1 \\
+DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd \\
+DEX_INSPECTOR_EXPECT_DNS_OWNER=systemd-resolved \\
+cargo test --test platform_live -- --nocapture
+```
+
+Use the DNS owner that matches the host's real configuration; do not copy the example value blindly. To validate manager-specific arrangements, run this test on separate hosts/VMs where each manager is actually configured. A passing test on one host proves only that host's observed arrangement, not every possible NetworkManager/systemd-resolved/ConnMan/openresolv combination. The test never rewrites `/etc/resolv.conf`, starts/stops services, or changes network settings.
+
+CI adds a live smoke run on the Ubuntu 24.04 GitHub-hosted VM and a non-systemd smoke run inside an Alpine 3.22 container. The Alpine job checks the no-systemd degradation path, but it is deliberately not counted as validation on an actual Alpine/OpenRC host.
 
 ## Completion checklist
 
@@ -111,11 +132,11 @@ Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test -
 - [x] Expand service-manager state, resolver target, policy-routing, tunnel-interface, and non-systemd fixtures.
 - [x] Add an opt-in disposable namespace integration test with cleanup and an explicit skip path.
 - [x] Expand missing/unreadable resolver file, empty-file, multi-nameserver, search-domain/options, and deduplication fixtures.
-- [ ] Validate manager-specific resolver arrangements on live hosts/VMs.
-- [ ] Record an actual successful namespace integration run.
-- [ ] Live-test at least one additional systemd distribution.
-- [ ] Live-test at least one non-systemd distribution.
-- [ ] Record exact versions, service manager, test date, and results for each environment.
-- [ ] Keep README, architecture notes, and roadmap synchronized with the actual tested matrix.
+- [ ] Validate manager-specific resolver arrangements on live hosts/VMs. The opt-in live harness is now available; each manager still needs a host/VM where that arrangement is genuinely active.
+- [x] Record an actual successful namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
+- [ ] Live-test at least one additional systemd distribution. Ubuntu 24.04 CI smoke coverage is pending; the job has been added but is not yet a recorded pass.
+- [ ] Live-test at least one non-systemd distribution on a real VM/host. The Alpine container smoke job is not a substitute for an OpenRC host.
+- [ ] Record exact versions, kernel, service manager, test date, and results for each live host/VM. The Arch namespace run did not capture the precise release/kernel.
+- [x] Add a live platform validation harness and CI smoke jobs for Ubuntu 24.04 (systemd) and Alpine 3.22 (no systemd); keep their results distinct from full-host validation.
 
 **Core D exit gate:** no high-confidence finding is produced from unavailable or ambiguous evidence; detailed findings resolve to valid evidence in their snapshot; all documented supported environments pass the recorded validation matrix.
