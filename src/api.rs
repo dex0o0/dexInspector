@@ -119,16 +119,12 @@ impl InspectionRequest {
             return Err(RequestValidationError::EmptyCollectorSelection);
         }
 
-        if let Some(name) = &self.interface_filter {
-            let bytes = name.as_bytes();
-            let invalid = bytes.is_empty()
-                || bytes.len() > 15
-                || bytes
-                    .iter()
-                    .any(|byte| *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace());
-            if invalid {
-                return Err(RequestValidationError::InvalidInterfaceFilter);
-            }
+        if self
+            .interface_filter
+            .as_deref()
+            .is_some_and(|name| !is_valid_interface_filter(name))
+        {
+            return Err(RequestValidationError::InvalidInterfaceFilter);
         }
 
         if !(MIN_TIMEOUT_MS..=MAX_COLLECTOR_TIMEOUT_MS).contains(&self.collector_timeout_ms) {
@@ -913,6 +909,59 @@ mod tests {
             invalid_report.validate(),
             Err(super::SnapshotValidationError::UnsupportedReportSchemaVersion { .. })
         ));
+    }
+
+    #[test]
+    fn older_snapshot_json_without_scope_remains_readable_as_unknown_scope() {
+        let snapshot = Snapshot {
+            scope: Some(SnapshotScope::default()),
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("legacy-scope").unwrap(),
+                started_at_unix_ms: 1,
+                completed_at_unix_ms: 2,
+                duration_ms: 1,
+            },
+            report: empty_report(),
+            collectors: Vec::new(),
+            issues: Vec::new(),
+            evidence: Vec::new(),
+        };
+
+        let mut value = serde_json::to_value(snapshot).unwrap();
+        value.as_object_mut().unwrap().remove("scope");
+        let decoded: Snapshot = serde_json::from_value(value).unwrap();
+
+        assert_eq!(decoded.scope, None);
+        decoded.validate().unwrap();
+    }
+
+    #[test]
+    fn snapshot_scope_rejects_invalid_interface_filters() {
+        let mut snapshot = Snapshot {
+            scope: Some(SnapshotScope {
+                interface_filter: Some("invalid/interface".into()),
+            }),
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new("invalid-scope").unwrap(),
+                started_at_unix_ms: 1,
+                completed_at_unix_ms: 2,
+                duration_ms: 1,
+            },
+            report: empty_report(),
+            collectors: Vec::new(),
+            issues: Vec::new(),
+            evidence: Vec::new(),
+        };
+
+        assert!(matches!(
+            snapshot.validate(),
+            Err(super::SnapshotValidationError::InvalidInterfaceFilter)
+        ));
+
+        snapshot.scope = Some(SnapshotScope::default());
+        snapshot.validate().unwrap();
     }
 
     #[test]
