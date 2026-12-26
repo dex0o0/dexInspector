@@ -295,19 +295,25 @@ Add rule-specific fixtures for the positive case, a normal/intentional configura
 
 #### D3. Fixture expansion
 
-Expand fake-platform and parser fixtures for:
+The current Core D fixtures cover:
 
-- NetworkManager and systemd-networkd active/inactive/missing/unknown unit states.
-- VPN-related interface and route shapes, and any VPN service evidence that the current data model can represent. Do not claim comprehensive VPN detection unless a supported source and explicit model are implemented.
-- Policy routing with multiple tables and source, UID, mark, input-interface, and output-interface selectors.
-- Resolver variants: regular files, absolute and relative symlinks, missing/unreadable files, systemd-resolved stubs, NetworkManager paths, resolvconf/openresolv targets, multiple nameservers, and no observed nameservers.
-- Hosts without systemd, where service discovery must be clearly unavailable or unsupported rather than reported as an empty list of inactive services.
+- [x] systemd unit states: loaded/active, loaded/inactive, missing, and incomplete properties; service discovery on a non-systemd platform is explicitly Unsupported rather than an empty service list.
+- [x] resolver owner hints for systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv targets; relative resolver symlink resolution; regular resolver files and unknown targets.
+- [x] policy-routing fields for source/destination prefixes, fwmark/fwmask, UID ranges, input/output interfaces, protocol, and alternate tables.
+- [x] tunnel-style interface/address/route shapes such as `wg0` and `tun0`. These fixtures prove that the generic models parse those shapes; they do not claim comprehensive VPN detection or ownership.
+- [ ] expand unreadable/missing resolver source fixtures, multiple nameservers and search-domain variants, manager-specific live resolver arrangements, and additional cross-manager combinations.
+
+Only observations represented by the current platform sources and public models may be claimed. A fixture validates the parser/model contract, not the behavior of a real manager on a particular distribution.
 
 #### D4. Integration and distribution validation
 
-Add opt-in Linux integration tests using disposable network namespaces or virtual machines. Tests must never add or remove routes, addresses, or resolver configuration on the maintainer's active host. They must check prerequisites, isolate all mutations in a disposable environment, and clean up even after failure. Tests requiring unavailable privileges or tools must skip with an explicit reason.
+- [x] Add an opt-in Linux integration test in `tests/netns.rs`. It creates a disposable namespace, raises loopback, adds a dummy interface and test-only address/default route inside that namespace, runs the inspector there, and verifies a kernel route lookup. It does not change host routes or DNS.
+- [x] Add cleanup through a namespace guard and explicit skip reasons when iproute2, non-interactive sudo, or namespace creation is unavailable.
+- [x] Expose the integration test through a separate manual GitHub Actions `workflow_dispatch` input named `run_netns_integration`; normal core tests remain rootless and do not run it.
+- [ ] Record a successful integration run on a runner that provides network namespace capabilities.
+- [ ] Live-test at least one additional systemd distribution and one non-systemd environment.
 
-The current live validation baseline is Arch Linux on the maintainer's machine. GitHub Actions currently runs the format/Clippy/test workflow on `ubuntu-latest`; that proves the automated test suite builds and passes there, not that every live Ubuntu networking configuration has been validated. Add at least one other systemd distribution and one non-systemd environment to the live validation matrix before broad compatibility is claimed.
+The current live validation baseline is Arch Linux on the maintainer's machine. GitHub Actions runs formatting, Clippy, and unit/integration-test compilation on `ubuntu-latest`; this does not prove every live Ubuntu networking configuration is supported. Add exact distribution, release, kernel, service manager, test date, and result to the validation matrix before making broader compatibility claims.
 
 **Exit gate:** no high-confidence finding is produced from unavailable or ambiguous evidence; every detailed finding has valid evidence references and documented confidence criteria; fixture and isolated integration tests pass; and every environment described as validated has a recorded result in the validation matrix.
 
