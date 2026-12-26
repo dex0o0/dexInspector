@@ -761,6 +761,103 @@ mod tests {
     }
 
     #[test]
+    fn resolver_collection_keeps_multiple_entries_and_deduplicates_values() {
+        let mut fake = FakePlatform::fixture();
+        fake.files.insert(
+            "/etc/resolv.conf".into(),
+            [
+                "nameserver 192.0.2.54",
+                "nameserver 192.0.2.53",
+                "nameserver 192.0.2.54",
+                "search example.test internal",
+                "domain example.test",
+                "options timeout:2",
+                "options rotate",
+            ]
+            .join("\\n"),
+        );
+        let inspector = Inspector {
+            platform: Arc::new(fake),
+        };
+
+        let result = inspector
+            .run(InspectionRequest {
+                collectors: CollectorSelection::Only(
+                    [CollectorId::DnsConfiguration].into_iter().collect(),
+                ),
+                ..InspectionRequest::default()
+            })
+            .unwrap();
+
+        assert_eq!(result.outcome, InspectionOutcome::Complete);
+        assert_eq!(
+            result.snapshot.report.dns.nameservers,
+            vec!["192.0.2.53", "192.0.2.54"]
+        );
+        assert_eq!(
+            result.snapshot.report.dns.search_domains,
+            vec!["example.test", "internal"]
+        );
+        assert_eq!(
+            result.snapshot.report.dns.options,
+            vec!["rotate", "timeout:2"]
+        );
+    }
+
+    #[test]
+    fn empty_and_missing_resolver_sources_have_distinct_collection_states() {
+        let mut empty = FakePlatform::fixture();
+        empty.files.insert("/etc/resolv.conf".into(), "# no resolver entries".into());
+        let empty_result = Inspector {
+            platform: Arc::new(empty),
+        }
+        .run(InspectionRequest {
+            collectors: CollectorSelection::Only(
+                [CollectorId::DnsConfiguration].into_iter().collect(),
+            ),
+            ..InspectionRequest::default()
+        })
+        .unwrap();
+
+        assert_eq!(empty_result.outcome, InspectionOutcome::Partial);
+        assert_eq!(
+            empty_result.snapshot.collectors[0].state,
+            CollectorState::Partial
+        );
+        assert_eq!(
+            empty_result.snapshot.issues[0].code,
+            "DNS_NAMESERVERS_EMPTY"
+        );
+
+        let mut missing = FakePlatform::fixture();
+        missing.files.remove("/etc/resolv.conf");
+        let missing_result = Inspector {
+            platform: Arc::new(missing),
+        }
+        .run(InspectionRequest {
+            collectors: CollectorSelection::Only(
+                [CollectorId::DnsConfiguration].into_iter().collect(),
+            ),
+            ..InspectionRequest::default()
+        })
+        .unwrap();
+
+        assert_eq!(missing_result.outcome, InspectionOutcome::Partial);
+        assert_eq!(
+            missing_result.snapshot.collectors[0].state,
+            CollectorState::Unavailable
+        );
+        assert_eq!(
+            missing_result.snapshot.issues[0].code,
+            "DNS_CONFIG_NOT_FOUND"
+        );
+        assert!(missing_result.snapshot.evidence.iter().any(|item| {
+            item.source == crate::api::EvidenceSource::CollectionIssue
+                && item.subject.as_deref() == Some("dns_configuration:DNS_CONFIG_NOT_FOUND")
+        }));
+    }
+
+    #[test]
     fn non_systemd_platform_reports_service_discovery_as_unsupported() {
         let mut fake = FakePlatform::fixture();
         fake.existing_paths.clear();
