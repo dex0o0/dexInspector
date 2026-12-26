@@ -8,7 +8,7 @@ The current implementation consists of a reusable Rust inspection engine, a ligh
 
 ## Target core architecture
 
-The target design for the complete interactive application is specified in [core-design.md](core-design.md). The current engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, lifecycle/issue events, and partial snapshots. Remaining core work includes richer per-collector progress, route-query selectors, snapshot comparison/import tooling, broader diagnostic evidence, and cross-distribution validation.
+The target design for the complete interactive application is specified in [core-design.md](core-design.md). The current engine provides typed requests/results/errors, independent collectors, a Linux platform adapter, cancellation, lifecycle/issue events, and partial snapshots. The Core C branch adds validated route-query selectors, conservative offline snapshot comparison, and validated snapshot-based offline diagnosis. Broader diagnostic evidence and cross-distribution validation remain.
 
 The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
 
@@ -46,6 +46,9 @@ The package is named `dex-inspector`; its Rust library crate is `dex_inspector`.
 
 - `inspect(Option<&str>) -> Result<Report, String>` collects the current system snapshot. An optional interface name filters the interface list and associated routes.
 - `explain_route(IpAddr) -> Result<RouteLookup, String>` asks the kernel for a destination-only route lookup.
+- `explain_route_query(RouteQuery) -> Result<RouteQueryResult, String>` performs a typed lookup with optional source address, UID, firewall mark, input interface, and output interface selectors.
+- `compare_snapshots(&Snapshot, &Snapshot)` compares complete collector data offline and reports omitted coverage for incomplete sources.
+- `diagnose_snapshot(&Snapshot)` validates and analyzes an imported or live snapshot without refreshing the host.
 - `diagnose(&Report) -> Vec<Finding>` evaluates the supplied snapshot only; it does not refresh the host or make changes.
 - `Inspector::linux() -> Result<Inspector, InspectionError>` creates the Linux engine. `run` executes a request; `run_with_observer` emits typed lifecycle and issue events and accepts a cancellation token.
 - `InspectionRequest` supports full or selected collectors, interface filtering, command/collector deadlines, output bounds, and optional-source selection.
