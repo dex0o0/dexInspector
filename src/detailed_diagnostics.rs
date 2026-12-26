@@ -626,14 +626,11 @@ fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -
 fn evidence_belongs_to_collector(evidence: &Evidence, collector: CollectorId) -> bool {
     let legacy_id = format!("collector-{}", collector.as_str());
     match evidence.source {
-        EvidenceSource::CollectionIssue => evidence
-            .subject
-            .as_deref()
-            .is_some_and(|subject| {
-                subject
-                    .split_once(':')
-                    .is_some_and(|(owner, code)| owner == collector.as_str() && !code.is_empty())
-            }),
+        EvidenceSource::CollectionIssue => evidence.subject.as_deref().is_some_and(|subject| {
+            subject
+                .split_once(':')
+                .is_some_and(|(owner, code)| owner == collector.as_str() && !code.is_empty())
+        }),
         _ => {
             evidence.subject.as_deref() == Some(collector.as_str())
                 || (evidence.subject.is_none() && evidence.id == legacy_id)
