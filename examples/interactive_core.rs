@@ -15,7 +15,7 @@ use std::thread;
 
 enum Message {
     Event(InspectionEvent),
-    Finished(Result<InspectionResult, dex_inspector::InspectionError>),
+    Finished(Box<Result<InspectionResult, dex_inspector::InspectionError>>),
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -35,7 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let _ = event_sender.send(Message::Event(event));
             },
         );
-        let _ = result_sender.send(Message::Finished(result));
+        let _ = result_sender.send(Message::Finished(Box::new(result)));
     });
 
     let input_cancellation = cancellation.clone();
@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let first = loop {
         match receiver.recv()? {
             Message::Event(event) => print_event(event),
-            Message::Finished(result) => break result?,
+            Message::Finished(result) => break *result?,
         }
     };
 
