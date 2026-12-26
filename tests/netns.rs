@@ -101,15 +101,11 @@ fn inspector_reads_a_disposable_network_namespace() {
                 && route.device.as_deref() == Some("di0")
         }));
 
-        let route_lookup = dex_inspector::explain_route_query(RouteQuery::new(
-            "198.51.100.1".parse().unwrap(),
-        ))
-        .expect("kernel route lookup should use the namespace-only default route");
+        let route_lookup =
+            dex_inspector::explain_route_query(RouteQuery::new("198.51.100.1".parse().unwrap()))
+                .expect("kernel route lookup should use the namespace-only default route");
         assert_eq!(route_lookup.lookup.device.as_deref(), Some("di0"));
-        assert_eq!(
-            route_lookup.lookup.gateway.as_deref(),
-            Some("192.0.2.1")
-        );
+        assert_eq!(route_lookup.lookup.gateway.as_deref(), Some("192.0.2.1"));
         return;
     }
 
