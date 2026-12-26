@@ -12,9 +12,7 @@ use crate::model::{
     DnsConfig, DnsOwnership, InterfaceAddress, NetworkInterface, NetworkServices, PolicyRule,
     Report, Route, SystemdUnitStatus,
 };
-use crate::platform::{
-    AddressFamily, Platform, PlatformCommand, PlatformError, ServiceUnit,
-};
+use crate::platform::{AddressFamily, Platform, PlatformCommand, PlatformError, ServiceUnit};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -40,11 +38,7 @@ impl CollectorExecution {
         }
     }
 
-    fn from_issues(
-        issues: Vec<CollectionIssue>,
-        items: usize,
-        state: CollectorState,
-    ) -> Self {
+    fn from_issues(issues: Vec<CollectionIssue>, items: usize, state: CollectorState) -> Self {
         Self {
             state,
             items_collected: Some(items as u64),
@@ -124,8 +118,12 @@ impl Collector for InterfacesCollector {
                 optional_text(context, &format!("{base}/address"), self.id(), &mut issues);
             let mtu = optional_text(context, &format!("{base}/mtu"), self.id(), &mut issues)
                 .and_then(|value| value.parse().ok());
-            let oper_state =
-                optional_text(context, &format!("{base}/operstate"), self.id(), &mut issues);
+            let oper_state = optional_text(
+                context,
+                &format!("{base}/operstate"),
+                self.id(),
+                &mut issues,
+            );
             let carrier =
                 optional_text(context, &format!("{base}/carrier"), self.id(), &mut issues)
                     .and_then(|value| match value.as_str() {
@@ -170,11 +168,7 @@ impl Collector for AddressesCollector {
     }
 
     fn collect(&self, context: &CollectorContext<'_>, report: &mut Report) -> CollectorExecution {
-        let output = match execute(
-            context,
-            PlatformCommand::IpAddressShow,
-            self.id(),
-        ) {
+        let output = match execute(context, PlatformCommand::IpAddressShow, self.id()) {
             Ok(output) => output,
             Err(error) => return source_failure(self.id(), error),
         };
@@ -201,14 +195,19 @@ impl Collector for AddressesCollector {
                 Some(interface) => interface,
                 None => {
                     report.interfaces.push(empty_interface(name.clone()));
-                    report.interfaces.last_mut().expect("interface was just inserted")
+                    report
+                        .interfaces
+                        .last_mut()
+                        .expect("interface was just inserted")
                 }
             };
             collected += found.len();
             interface.addresses = found;
         }
 
-        report.interfaces.sort_by(|left, right| left.name.cmp(&right.name));
+        report
+            .interfaces
+            .sort_by(|left, right| left.name.cmp(&right.name));
         CollectorExecution::complete(collected)
     }
 }
@@ -224,10 +223,7 @@ impl Collector for RoutesCollector {
         let mut failed_families = 0usize;
         let mut routes = Vec::new();
 
-        for (family, label) in [
-            (AddressFamily::Ipv4, "ipv4"),
-            (AddressFamily::Ipv6, "ipv6"),
-        ] {
+        for (family, label) in [(AddressFamily::Ipv4, "ipv4"), (AddressFamily::Ipv6, "ipv6")] {
             if context.cancellation.is_cancelled() {
                 issues.push(issue(
                     self.id(),
@@ -250,7 +246,11 @@ impl Collector for RoutesCollector {
                         failed_families += 1;
                         issues.push(issue(
                             self.id(),
-                            if label == "ipv4" { "ROUTES_IPV4_PARSE_FAILED" } else { "ROUTES_IPV6_PARSE_FAILED" },
+                            if label == "ipv4" {
+                                "ROUTES_IPV4_PARSE_FAILED"
+                            } else {
+                                "ROUTES_IPV6_PARSE_FAILED"
+                            },
                             message,
                         ));
                     }
@@ -326,7 +326,11 @@ impl Collector for PolicyRulesCollector {
                         failed_families += 1;
                         issues.push(issue(
                             self.id(),
-                            if label == "ipv4" { "RULES_IPV4_PARSE_FAILED" } else { "RULES_IPV6_PARSE_FAILED" },
+                            if label == "ipv4" {
+                                "RULES_IPV4_PARSE_FAILED"
+                            } else {
+                                "RULES_IPV6_PARSE_FAILED"
+                            },
                             message,
                         ));
                     }
@@ -478,17 +482,11 @@ impl Collector for DnsOwnershipCollector {
                     confidence,
                     evidence,
                 };
-                return CollectorExecution::from_issues(
-                    vec![issue],
-                    1,
-                    CollectorState::Partial,
-                );
+                return CollectorExecution::from_issues(vec![issue], 1, CollectorState::Partial);
             }
         };
 
-        let detection_target = resolved_target
-            .as_deref()
-            .or(symlink_target.as_deref());
+        let detection_target = resolved_target.as_deref().or(symlink_target.as_deref());
         let (owner_hint, confidence, evidence) =
             infer_dns_owner(detection_target, &report.dns.nameservers);
 
@@ -551,12 +549,8 @@ impl Collector for NetworkServicesCollector {
             &ServiceUnit::ROUTING_HELPERS,
             &mut issues,
         );
-        let (resolver_services, resolver_count) = collect_service_group(
-            context,
-            self.id(),
-            &ServiceUnit::RESOLVERS,
-            &mut issues,
-        );
+        let (resolver_services, resolver_count) =
+            collect_service_group(context, self.id(), &ServiceUnit::RESOLVERS, &mut issues);
 
         let count = manager_count + helper_count + resolver_count;
         report.network_services = NetworkServices {
@@ -594,11 +588,7 @@ fn collect_service_group(
             break;
         }
 
-        match execute(
-            context,
-            PlatformCommand::SystemdShow(*unit),
-            collector,
-        ) {
+        match execute(context, PlatformCommand::SystemdShow(*unit), collector) {
             Ok(output) => {
                 if let Some(status) = parse_systemd_service_status(&output, unit.unit_name()) {
                     services.push(status);
@@ -640,7 +630,9 @@ fn optional_text(
     issues: &mut Vec<CollectionIssue>,
 ) -> Option<String> {
     match context.platform.read_text(path) {
-        Ok(value) => value.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()),
+        Ok(value) => value
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty()),
         Err(error) => {
             issues.push(platform_issue(collector, error));
             None
@@ -706,9 +698,7 @@ fn empty_interface(name: String) -> NetworkInterface {
     }
 }
 
-fn parse_ip_addresses(
-    input: &str,
-) -> Result<BTreeMap<String, Vec<InterfaceAddress>>, String> {
+fn parse_ip_addresses(input: &str) -> Result<BTreeMap<String, Vec<InterfaceAddress>>, String> {
     let document: Value = serde_json::from_str(input)
         .map_err(|error| format!("invalid 'ip address' JSON: {error}"))?;
     let entries = document
@@ -1025,10 +1015,7 @@ mod tests {
             resolver_owner_for_target(Path::new("/run/systemd/resolve/stub-resolv.conf")),
             Some("systemd-resolved")
         );
-        assert_eq!(
-            infer_dns_owner(None, &["127.0.0.53".into()]).1,
-            "medium"
-        );
+        assert_eq!(infer_dns_owner(None, &["127.0.0.53".into()]).1, "medium");
         assert_eq!(infer_dns_owner(None, &["192.0.2.53".into()]).0, None);
     }
 
