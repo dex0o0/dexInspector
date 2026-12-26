@@ -303,10 +303,7 @@ impl Collector for PolicyRulesCollector {
         let mut failed_families = 0usize;
         let mut rules = Vec::new();
 
-        for (family, label) in [
-            (AddressFamily::Ipv4, "ipv4"),
-            (AddressFamily::Ipv6, "ipv6"),
-        ] {
+        for (family, label) in [(AddressFamily::Ipv4, "ipv4"), (AddressFamily::Ipv6, "ipv6")] {
             if context.cancellation.is_cancelled() {
                 issues.push(issue(
                     self.id(),
