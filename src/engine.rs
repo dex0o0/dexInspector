@@ -175,7 +175,7 @@ impl Inspector {
                     evidence.push(Evidence {
                         id: format!("collector-{}", collector_id.as_str()),
                         source: evidence_source(collector_id),
-                        subject: None,
+                        subject: Some(collector_id.as_str().to_owned()),
                         observed_at_unix_ms: Some(finished_at_unix_ms),
                         description: format!(
                             "Collector '{}' produced {count} item(s) in this snapshot",
