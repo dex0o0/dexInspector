@@ -242,9 +242,10 @@ mod tests {
     fn does_not_infer_missing_nameservers_when_resolver_file_cannot_be_read() {
         let mut report = sample_report();
         report.dns.nameservers.clear();
-        report
-            .diagnostics
-            .push(warning("dns", "cannot read /etc/resolv.conf: permission denied"));
+        report.diagnostics.push(warning(
+            "dns",
+            "cannot read /etc/resolv.conf: permission denied",
+        ));
 
         let findings = diagnose(&report);
 
@@ -264,7 +265,10 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code, "ROUTE001-IPV4");
         assert!(matches!(findings[0].severity, FindingSeverity::Info));
-        assert!(findings[0].evidence.iter().any(|item| item.contains("enp4s0")));
+        assert!(findings[0]
+            .evidence
+            .iter()
+            .any(|item| item.contains("enp4s0")));
     }
 
     #[test]
@@ -289,9 +293,7 @@ mod tests {
         report
             .interfaces
             .push(global_interface("enp4s0", "ipv4", "192.0.2.10"));
-        report
-            .routes
-            .push(default_route("ipv4", "default", "100"));
+        report.routes.push(default_route("ipv4", "default", "100"));
 
         let findings = diagnose(&report);
 
@@ -304,9 +306,7 @@ mod tests {
         report
             .interfaces
             .push(global_interface("enp4s0", "ipv6", "2001:db8::10"));
-        report
-            .routes
-            .push(default_route("ipv4", "default", "main"));
+        report.routes.push(default_route("ipv4", "default", "main"));
 
         let findings = diagnose(&report);
 
