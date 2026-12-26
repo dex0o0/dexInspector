@@ -4,8 +4,8 @@
 //! coverage, issue metadata, or provenance is insufficient.
 
 use crate::api::{
-    CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorState, Evidence, EvidenceSource,
-    Snapshot, SnapshotValidationError,
+    CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorState, Evidence,
+    EvidenceSource, Snapshot, SnapshotValidationError,
 };
 use crate::model::{FindingSeverity, InterfaceAddress};
 use serde::{Deserialize, Serialize};
@@ -83,7 +83,10 @@ impl fmt::Display for DetailedFindingValidationError {
                 formatter.write_str("detailed finding contains an empty evidence field path")
             }
             Self::DanglingEvidenceReference(id) => {
-                write!(formatter, "detailed finding references missing evidence '{id}'")
+                write!(
+                    formatter,
+                    "detailed finding references missing evidence '{id}'"
+                )
             }
             Self::EvidenceCollectorMismatch(id) => write!(
                 formatter,
@@ -205,9 +208,7 @@ fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
         .collect();
 
     let confidence = match collector.state {
-        CollectorState::Complete
-            if collector.issue_codes.is_empty() && dns_issues.is_empty() =>
-        {
+        CollectorState::Complete if collector.issue_codes.is_empty() && dns_issues.is_empty() => {
             FindingConfidence::High
         }
         CollectorState::Partial
@@ -260,10 +261,7 @@ fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
     })
 }
 
-fn diagnose_missing_default_route(
-    snapshot: &Snapshot,
-    family: &str,
-) -> Option<DetailedFinding> {
+fn diagnose_missing_default_route(snapshot: &Snapshot, family: &str) -> Option<DetailedFinding> {
     let (label, code) = match family {
         "ipv4" => ("IPv4", "ROUTE001-IPV4"),
         "ipv6" => ("IPv6", "ROUTE001-IPV6"),
@@ -302,7 +300,12 @@ fn diagnose_missing_default_route(
                     address_is_family(address, family) && address.scope.as_deref() == Some("global")
                 })
                 .map(move |(address_index, address)| {
-                    (interface_index, interface.name.as_str(), address_index, address)
+                    (
+                        interface_index,
+                        interface.name.as_str(),
+                        address_index,
+                        address,
+                    )
                 })
         })
         .collect();
@@ -518,9 +521,10 @@ fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -
         if !suffix.is_empty() {
             return false;
         }
-        let (Ok(interface_index), Ok(address_index)) =
-            (interface_index.parse::<usize>(), address_index.parse::<usize>())
-        else {
+        let (Ok(interface_index), Ok(address_index)) = (
+            interface_index.parse::<usize>(),
+            address_index.parse::<usize>(),
+        ) else {
             return false;
         };
         let Some(interface) = snapshot.report.interfaces.get(interface_index) else {
@@ -822,12 +826,18 @@ mod tests {
             CollectionIssueSeverity::Warning,
             "resolver file missing",
         );
-        assert!(find_by_code(&diagnose_snapshot_detailed(&unavailable).unwrap(), "DNS001").is_none());
+        assert!(
+            find_by_code(&diagnose_snapshot_detailed(&unavailable).unwrap(), "DNS001").is_none()
+        );
 
         let mut unselected = fixture_snapshot();
         unselected.report.dns.nameservers.clear();
-        unselected.collectors.retain(|item| item.collector != CollectorId::DnsConfiguration);
-        assert!(find_by_code(&diagnose_snapshot_detailed(&unselected).unwrap(), "DNS001").is_none());
+        unselected
+            .collectors
+            .retain(|item| item.collector != CollectorId::DnsConfiguration);
+        assert!(
+            find_by_code(&diagnose_snapshot_detailed(&unselected).unwrap(), "DNS001").is_none()
+        );
 
         let mut ambiguous = fixture_snapshot();
         ambiguous.report.dns.nameservers.clear();
@@ -837,10 +847,7 @@ mod tests {
             .find(|item| item.collector == CollectorId::DnsConfiguration)
             .unwrap();
         result.state = CollectorState::Partial;
-        result.issue_codes = vec![
-            "DNS_NAMESERVERS_EMPTY".into(),
-            "DNS_SOURCE_WARNING".into(),
-        ];
+        result.issue_codes = vec!["DNS_NAMESERVERS_EMPTY".into(), "DNS_SOURCE_WARNING".into()];
         add_collection_issue(
             &mut ambiguous,
             CollectorId::DnsConfiguration,
@@ -870,16 +877,28 @@ mod tests {
         route_finding.validate_against(&snapshot).unwrap();
 
         snapshot.scope.as_mut().unwrap().interface_filter = Some("enp4s0".into());
-        assert!(find_by_code(&diagnose_snapshot_detailed(&snapshot).unwrap(), "ROUTE001-IPV4").is_none());
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&snapshot).unwrap(),
+            "ROUTE001-IPV4"
+        )
+        .is_none());
 
         snapshot.scope = None;
-        assert!(find_by_code(&diagnose_snapshot_detailed(&snapshot).unwrap(), "ROUTE001-IPV4").is_none());
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&snapshot).unwrap(),
+            "ROUTE001-IPV4"
+        )
+        .is_none());
     }
 
     #[test]
     fn route_absence_requires_global_address_and_no_observed_default_route() {
         let no_address = fixture_snapshot();
-        assert!(find_by_code(&diagnose_snapshot_detailed(&no_address).unwrap(), "ROUTE001-IPV4").is_none());
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&no_address).unwrap(),
+            "ROUTE001-IPV4"
+        )
+        .is_none());
 
         let mut has_default = fixture_snapshot();
         add_global_address(&mut has_default, "enp4s0", "ipv4", "192.0.2.10");
@@ -894,7 +913,11 @@ mod tests {
             metric: Some(100),
             route_type: None,
         });
-        assert!(find_by_code(&diagnose_snapshot_detailed(&has_default).unwrap(), "ROUTE001-IPV4").is_none());
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&has_default).unwrap(),
+            "ROUTE001-IPV4"
+        )
+        .is_none());
     }
 
     #[test]
@@ -936,7 +959,11 @@ mod tests {
             CollectionIssueSeverity::Warning,
             "IPv4 routes could not be parsed",
         );
-        assert!(find_by_code(&diagnose_snapshot_detailed(&failed_family).unwrap(), "ROUTE001-IPV4").is_none());
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&failed_family).unwrap(),
+            "ROUTE001-IPV4"
+        )
+        .is_none());
     }
 
     #[test]
@@ -969,7 +996,10 @@ mod tests {
 
         let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
         let inspection_finding = find_by_code(&findings, "INSPECT001").unwrap();
-        assert_eq!(inspection_finding.category, FindingCategory::CollectionQuality);
+        assert_eq!(
+            inspection_finding.category,
+            FindingCategory::CollectionQuality
+        );
         assert_eq!(inspection_finding.severity, FindingSeverity::Warning);
         assert_eq!(inspection_finding.confidence, FindingConfidence::High);
         assert_eq!(inspection_finding.evidence.len(), 2);
@@ -986,7 +1016,11 @@ mod tests {
             message: "unlinked issue".into(),
         });
 
-        assert!(find_by_code(&diagnose_snapshot_detailed(&snapshot).unwrap(), "INSPECT001").is_none());
+        assert!(find_by_code(
+            &diagnose_snapshot_detailed(&snapshot).unwrap(),
+            "INSPECT001"
+        )
+        .is_none());
     }
 
     #[test]
