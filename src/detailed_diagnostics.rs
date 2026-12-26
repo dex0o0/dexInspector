@@ -461,7 +461,7 @@ fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool 
         .map(|issue| issue.code.as_str())
         .collect();
     let result_issues: BTreeSet<_> = result.issue_codes.iter().map(String::as_str).collect();
-    let snapshot_issues: BTreeSet<_> = route_issues.into_iter().collect();
+    let snapshot_issues: BTreeSet<_> = route_issues.iter().copied().collect();
 
     if result_issues != snapshot_issues
         || route_issues.len() != result.issue_codes.len()
