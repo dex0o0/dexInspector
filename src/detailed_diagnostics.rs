@@ -5,7 +5,7 @@
 
 use crate::api::{
     CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorState, Evidence,
-    EvidenceSource, Snapshot, SnapshotValidationError,
+    EvidenceSource, RunId, Snapshot, SnapshotValidationError,
 };
 use crate::model::{FindingSeverity, InterfaceAddress};
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,8 @@ pub struct FindingEvidenceRef {
 /// An additive diagnostic model with machine-readable evidence references.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DetailedFinding {
+    /// Run identifier of the exact snapshot this finding was derived from.
+    pub snapshot_run_id: RunId,
     /// Stable identifier for consumers that want to handle a specific rule.
     pub code: String,
     pub category: FindingCategory,
@@ -65,6 +67,7 @@ pub struct DetailedFinding {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DetailedFindingValidationError {
     InvalidSnapshot(SnapshotValidationError),
+    SourceSnapshotMismatch,
     EmptyEvidenceReferences,
     EmptyEvidenceFieldPath,
     DanglingEvidenceReference(String),
@@ -76,6 +79,9 @@ impl fmt::Display for DetailedFindingValidationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidSnapshot(error) => write!(formatter, "invalid source snapshot: {error}"),
+            Self::SourceSnapshotMismatch => {
+                formatter.write_str("detailed finding belongs to a different snapshot run")
+            }
             Self::EmptyEvidenceReferences => {
                 formatter.write_str("detailed finding has no evidence references")
             }
@@ -115,6 +121,10 @@ impl DetailedFinding {
         snapshot
             .validate()
             .map_err(DetailedFindingValidationError::InvalidSnapshot)?;
+
+        if self.snapshot_run_id != snapshot.metadata.run_id {
+            return Err(DetailedFindingValidationError::SourceSnapshotMismatch);
+        }
 
         if self.evidence.is_empty() {
             return Err(DetailedFindingValidationError::EmptyEvidenceReferences);
@@ -288,6 +298,7 @@ fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
     }
 
     Some(DetailedFinding {
+        snapshot_run_id: snapshot.metadata.run_id.clone(),
         code: "DNS001".into(),
         category: FindingCategory::Dns,
         severity: FindingSeverity::Info,
@@ -389,6 +400,7 @@ fn diagnose_missing_default_route(snapshot: &Snapshot, family: &str) -> Option<D
     ));
 
     Some(DetailedFinding {
+        snapshot_run_id: snapshot.metadata.run_id.clone(),
         code: code.into(),
         category: FindingCategory::Routing,
         severity: FindingSeverity::Info,
@@ -447,6 +459,7 @@ fn diagnose_collection_quality(
     };
 
     Some(DetailedFinding {
+        snapshot_run_id: snapshot.metadata.run_id.clone(),
         code: "INSPECT001".into(),
         category: FindingCategory::CollectionQuality,
         severity,
@@ -891,6 +904,26 @@ mod tests {
         code: &str,
     ) -> Option<&'a super::DetailedFinding> {
         findings.iter().find(|finding| finding.code == code)
+    }
+
+    #[test]
+    fn detailed_finding_is_bound_to_its_source_snapshot_run() {
+        let mut source = fixture_snapshot();
+        add_global_address(&mut source, "enp4s0", "ipv4", "192.0.2.10");
+        let finding = diagnose_snapshot_detailed(&source)
+            .unwrap()
+            .into_iter()
+            .find(|finding| finding.code == "ROUTE001-IPV4")
+            .unwrap();
+
+        finding.validate_against(&source).unwrap();
+
+        let mut other_run = source.clone();
+        other_run.metadata.run_id = RunId::new("different-snapshot-run").unwrap();
+        assert!(matches!(
+            finding.validate_against(&other_run),
+            Err(DetailedFindingValidationError::SourceSnapshotMismatch)
+        ));
     }
 
     #[test]
