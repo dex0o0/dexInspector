@@ -64,7 +64,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: implementation in progress.** The detailed snapshot-diagnosis API now covers the four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, and the rule catalog are implemented. Fixture expansion and live platform validation remain open.
+**Status: implementation in progress.** The detailed snapshot-diagnosis API covers all four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, the rule catalog, expanded manager/resolver/policy-routing fixtures, and an opt-in disposable namespace integration harness are implemented. Cross-distribution live validation and additional resolver-layout fixtures remain open.
 
 - [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
 - [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
@@ -73,8 +73,10 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 - [x] Preserve request scope in snapshots; unknown and interface-filtered scopes suppress host-wide route-absence findings.
 - [x] Record the collector identity as the subject of newly generated collector evidence records while retaining compatibility with older snapshots that omit the subject.
 - [x] Add an individual evidence record for each structured collection issue.
-- [ ] Expand NetworkManager, systemd-networkd, resolver-manager, unusual `resolv.conf`, policy-routing, VPN-related, and non-systemd fixtures; keep claims limited to modelled observations.
-- [ ] Add optional Linux integration tests using disposable network namespaces or VMs; tests must never alter the maintainer's active network configuration.
+- [x] Add fixtures for service-manager active/inactive/missing states, known resolver manager targets, full policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
+- [x] Add an opt-in Linux integration test using a disposable network namespace and an isolated dummy interface/address/default route; host routes and DNS are not modified.
+- [ ] Expand missing/unreadable resolver-file and multi-nameserver fixtures.
+- [ ] Record successful namespace execution on a runner with namespace capabilities.
 - [ ] Validate at least one additional systemd distribution and one non-systemd environment before claiming broader platform support.
 - [ ] Document the exact tested matrix, prerequisites, skipped checks, and known limitations.
 
