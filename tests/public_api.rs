@@ -1,8 +1,8 @@
 use dex_inspector::{
-    diagnose, explain_route, inspect,
     api::{
         CancellationToken, CollectorId, InspectionEvent, InspectionRequest, RequestValidationError,
     },
+    diagnose, explain_route, inspect,
     model::{Finding, Report, RouteLookup},
 };
 use std::net::IpAddr;
