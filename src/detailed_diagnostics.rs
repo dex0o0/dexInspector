@@ -234,6 +234,41 @@ fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
         CollectorId::DnsConfiguration,
         EvidenceSource::ResolvConf,
     )?;
+    let mut evidence = vec![
+        evidence_ref(
+            provenance,
+            CollectorId::DnsConfiguration,
+            "report.dns.source",
+            source,
+        ),
+        evidence_ref(
+            provenance,
+            CollectorId::DnsConfiguration,
+            "report.dns.nameservers",
+            "[]",
+        ),
+    ];
+
+    if confidence == FindingConfidence::Medium {
+        let issue = dns_issues.first()?;
+        let issue_index = snapshot
+            .issues
+            .iter()
+            .position(|candidate| std::ptr::eq(candidate, *issue))?;
+        let issue_provenance = issue_evidence(snapshot, issue)?;
+        evidence.push(evidence_ref(
+            issue_provenance,
+            CollectorId::DnsConfiguration,
+            &format!("issues[{issue_index}]"),
+            &format!(
+                "{} ({}): {}",
+                issue.code,
+                issue_severity_label(issue.severity),
+                issue.message
+            ),
+        ));
+    }
+
     Some(DetailedFinding {
         code: "DNS001".into(),
         category: FindingCategory::Dns,
@@ -243,20 +278,7 @@ fn diagnose_dns(snapshot: &Snapshot) -> Option<DetailedFinding> {
         summary: format!(
             "The resolver source '{source}' was read, but no nameserver entries were found in its contents."
         ),
-        evidence: vec![
-            evidence_ref(
-                provenance,
-                CollectorId::DnsConfiguration,
-                "report.dns.source",
-                source,
-            ),
-            evidence_ref(
-                provenance,
-                CollectorId::DnsConfiguration,
-                "report.dns.nameservers",
-                "[]",
-            ),
-        ],
+        evidence,
         recommendation: "This is an observation about the resolver source, not proof that DNS resolution is unavailable. Check whether a local resolver or another configuration source is active before drawing that conclusion.".into(),
     })
 }
@@ -269,9 +291,15 @@ fn diagnose_missing_default_route(snapshot: &Snapshot, family: &str) -> Option<D
     };
 
     let addresses_result = collector_result(snapshot, CollectorId::Addresses)?;
+    let observed_address_count: usize = snapshot
+        .report
+        .interfaces
+        .iter()
+        .map(|interface| interface.addresses.len())
+        .sum();
     if addresses_result.state != CollectorState::Complete
         || !addresses_result.issue_codes.is_empty()
-        || addresses_result.items_collected.is_none()
+        || addresses_result.items_collected != Some(observed_address_count as u64)
         || has_collector_issues(snapshot, CollectorId::Addresses)
     {
         return None;
@@ -435,7 +463,9 @@ fn route_family_coverage_is_complete(snapshot: &Snapshot, family: &str) -> bool 
     let result_issues: BTreeSet<_> = result.issue_codes.iter().map(String::as_str).collect();
     let snapshot_issues: BTreeSet<_> = route_issues.into_iter().collect();
 
-    if result_issues != snapshot_issues || result.items_collected.is_none() {
+    if result_issues != snapshot_issues
+        || result.items_collected != Some(snapshot.report.routes.len() as u64)
+    {
         return false;
     }
 
@@ -565,7 +595,24 @@ fn evidence_value_matches(snapshot: &Snapshot, reference: &FindingEvidenceRef) -
         let Some(issue) = snapshot.issues.get(index) else {
             return false;
         };
-        return format!(
+        let expected_subject = issue
+            .collector
+            .map(|collector| format!("{}:{}", collector.as_str(), issue.code));
+        let Some(provenance) = snapshot
+            .evidence
+            .iter()
+            .find(|item| item.id == reference.evidence_id)
+        else {
+            return false;
+        };
+        if provenance.source != EvidenceSource::CollectionIssue
+            || provenance.subject != expected_subject
+            || provenance.description != issue.message
+            || issue.collector != Some(reference.collector)
+        {
+            return false;
+        }
+        format!(
             "{} ({}): {}",
             issue.code,
             issue_severity_label(issue.severity),
@@ -582,7 +629,11 @@ fn evidence_belongs_to_collector(evidence: &Evidence, collector: CollectorId) ->
         EvidenceSource::CollectionIssue => evidence
             .subject
             .as_deref()
-            .is_some_and(|subject| subject.starts_with(&format!("{}:", collector.as_str()))),
+            .is_some_and(|subject| {
+                subject
+                    .split_once(':')
+                    .is_some_and(|(owner, code)| owner == collector.as_str() && !code.is_empty())
+            }),
         _ => {
             evidence.subject.as_deref() == Some(collector.as_str())
                 || (evidence.subject.is_none() && evidence.id == legacy_id)
@@ -784,7 +835,7 @@ mod tests {
         assert_eq!(dns_finding.category, FindingCategory::Dns);
         assert_eq!(dns_finding.severity, FindingSeverity::Info);
         assert_eq!(dns_finding.confidence, FindingConfidence::Medium);
-        assert_eq!(dns_finding.evidence.len(), 2);
+        assert_eq!(dns_finding.evidence.len(), 3);
         dns_finding.validate_against(&snapshot).unwrap();
     }
 
