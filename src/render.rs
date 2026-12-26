@@ -140,7 +140,10 @@ fn print_service_group(label: &str, services: &[SystemdUnitStatus]) {
 
 fn print_dns_ownership(ownership: &DnsOwnership) {
     println!("\nDNS OWNERSHIP ({})", ownership.resolver_file);
-    println!("  symlink: {}", if ownership.is_symlink { "yes" } else { "no" });
+    println!(
+        "  symlink: {}",
+        if ownership.is_symlink { "yes" } else { "no" }
+    );
     if let Some(target) = &ownership.symlink_target {
         println!("  link target: {target}");
     }
