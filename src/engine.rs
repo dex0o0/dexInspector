@@ -132,13 +132,26 @@ impl Inspector {
                     run_id: run_id.clone(),
                     issue: issue.clone(),
                 });
+                let component = match issue.code.as_str() {
+                    "DNS_CONFIG_NOT_FOUND" | "DNS_NAMESERVERS_EMPTY" => "dns",
+                    "ROUTES_IPV4_QUERY_FAILED" | "ROUTES_IPV4_PARSE_FAILED" => "routes_ipv4",
+                    "ROUTES_IPV6_QUERY_FAILED" | "ROUTES_IPV6_PARSE_FAILED" => "routes_ipv6",
+                    "RULES_IPV4_QUERY_FAILED" | "RULES_IPV4_PARSE_FAILED" => "rules_ipv4",
+                    "RULES_IPV6_QUERY_FAILED" | "RULES_IPV6_PARSE_FAILED" => "rules_ipv6",
+                    _ => issue
+                        .collector
+                        .map(|id| id.as_str())
+                        .unwrap_or("inspection"),
+                };
+                let message = if issue.code == "DNS_NAMESERVERS_EMPTY" {
+                    issue.message.clone()
+                } else {
+                    format!("{}: {}", issue.code, issue.message)
+                };
                 report.diagnostics.push(Diagnostic {
                     severity: DiagnosticSeverity::Warning,
-                    component: issue
-                        .collector
-                        .map(|id| id.as_str().to_owned())
-                        .unwrap_or_else(|| "inspection".into()),
-                    message: format!("{}: {}", issue.code, issue.message),
+                    component: component.into(),
+                    message,
                 });
             }
 
