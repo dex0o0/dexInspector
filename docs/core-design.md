@@ -1,8 +1,10 @@
 # DexInspector Core Design
 
-**Status: target architecture proposal.** This document defines the core that should be completed before a substantial UI/UX redesign. It describes intended boundaries and contracts; it does not claim that every component below is implemented today.
+**Status: target architecture with Core A implemented and Core B implementation in progress.** The checklist below separates implemented behavior from remaining validation and hardening work.
 
-**Implementation checkpoint (Core A):** the initial public contract layer now exists in `src/api.rs`. It includes validated inspection requests, collector selection and state, typed collection issues, evidence provenance, snapshot metadata and validation, progress event shapes, cancellation tokens, outcomes, and typed errors. Existing `inspect`, `explain_route`, and `diagnose` entry points remain intact. These contracts are not yet wired to an orchestration engine or the current discovery implementation; that is the next stage.
+**Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, and validated JSON deserialization are implemented in `src/api.rs`.
+
+**Core B implementation checkpoint:** the repository now has seven independent collectors in `src/collectors.rs`, an internal fakeable `Platform` boundary and Linux adapter in `src/platform.rs`, and the orchestration engine in `src/engine.rs`. `Inspector::linux`, `run`, and `run_with_observer` connect the request/event contracts to the Linux collectors. Legacy `inspect` and `explain_route` are compatibility wrappers over the same bounded platform path. Collectors return separate complete/partial/unavailable/unsupported/timed-out/skipped/cancelled/failed states; source issues do not erase successful sections. The adapter uses only typed allowlisted commands, no shell, output limits, command deadlines, and child-process cancellation. Fixture tests cover full snapshots, selective collectors, partial route-family failure, collector deadlines, cancellation, optional-source skipping, and event order. CI verification on the latest combined revision and real-host smoke testing remain pending.
 
 ## 1. Product direction
 
@@ -215,25 +217,32 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core A — Contracts and fault model
 
-**Implementation: initial contract types are on the feature branch; CI verification is pending.**
+**Status: implemented; CI validation passed on the Core A revision.**
 
 - [x] Define typed request/result/error/status/event/cancellation models.
 - [x] Define snapshot metadata and evidence/provenance rules.
 - [x] Preserve current public functions as compatibility wrappers.
 - [x] Add Serde deserialization for report models and a versioned snapshot envelope.
 - [x] Add API, cancellation, validation, and JSON round-trip tests.
-- [ ] Verify formatting, Clippy, core tests, GUI tests, and schema behavior in CI.
+- [x] Verify formatting, Clippy, core tests, and GUI tests in CI on the Core A revision.
 
 **Exit gate:** API and schema tests pass; missing, empty, unsupported, and failed sources are distinguishable. The actual collector-to-status mapping is completed in Core B.
 
 ### Core B — Collector and adapter isolation
 
-- Split discovery into independent collectors.
-- Introduce fakeable filesystem, command, and clock ports.
-- Add command deadlines, cancellation, and output bounds.
-- Keep deterministic partial snapshots.
+**Status: implementation present on this PR; latest CI verification pending.**
 
-**Exit gate:** each collector passes fixture tests without reading the developer's host.
+- [x] Split discovery into independent collectors for interfaces, addresses, routes, policy rules, DNS configuration, DNS ownership, and services.
+- [x] Add an internal fakeable filesystem/command platform port and a Linux adapter.
+- [x] Restrict subprocesses to typed allowlisted commands; never pass caller-provided raw commands or use a shell.
+- [x] Add command deadlines, output caps, cooperative cancellation, and child-process termination.
+- [x] Enforce per-collector deadlines and preserve unaffected report sections on recoverable failures.
+- [x] Connect legacy `inspect` and `explain_route` APIs to the same engine/platform path.
+- [x] Add fixture tests for full snapshots, selective execution, partial source failure, timeout, cancellation, and optional-source skip behavior.
+- [ ] Verify formatting, Clippy, core tests, and GUI tests on the latest combined Core A+B revision.
+- [ ] Validate the real Linux adapter on the maintainer's Arch desktop and refine the clock/test port boundary.
+
+**Exit gate:** every collector is fixture-testable without reading the developer's host; command and collector deadlines are enforced; one failed optional source cannot discard successful data.
 
 ### Core C — Interactive operations
 
