@@ -6,6 +6,14 @@ DexInspector is a standalone Linux network-inspection tool. It explains the mach
 
 The current implementation consists of a reusable synchronous Rust library, a lightweight CLI, and a separate GTK4 desktop package. Both frontends consume the same library API and structured models; neither invokes the CLI as a subprocess.
 
+## Target core architecture
+
+The current implementation is the first synchronous core iteration. The target design for the interactive application is specified in [core-design.md](core-design.md). That document is the source of truth for the next core work: typed requests/results/errors, independent collectors, platform adapters, cancellation, progress events, evidence-backed diagnostics, read-only operations, and snapshot comparison.
+
+The target core stays independent of GTK and terminal rendering. A frontend submits typed requests and consumes typed events and results. It must not own discovery logic or parse CLI output. The existing GTK application is a functional prototype; substantial UI/UX work is deliberately deferred until the core implementation gates in the design document are met.
+
+The existing `inspect`, `explain_route`, and `diagnose` functions remain compatibility entry points while the richer API is introduced additively. The first implementation stays in the current root library package; a workspace split is not justified until another platform adapter or independent package consumer exists.
+
 ## Components
 
 - **Library API:** exposes structured report models, `inspect`, `explain_route`, and the pure `diagnose` analyzer for Rust frontends.
