@@ -309,7 +309,7 @@ Only observations represented by the current platform sources and public models 
 
 #### D4. Integration and distribution validation
 
-- [x] Add an opt-in Linux integration test in `tests/netns.rs`. It creates a disposable namespace, raises loopback, adds a dummy interface and test-only address/default route inside that namespace, runs the inspector there, and verifies a kernel route lookup. It does not change host routes or DNS.
+- [x] Add an opt-in Linux integration test in `tests/netns.rs`. It creates a disposable namespace, raises loopback, adds a dummy interface and test-only address/default route inside that namespace, verifies a kernel route lookup, removes the route inside the namespace, and validates the detailed `ROUTE001-IPV4` evidence. It does not change host routes or DNS.
 - [x] Add cleanup through a namespace guard and explicit skip reasons when iproute2, non-interactive sudo, or namespace creation is unavailable.
 - [x] Expose the integration test through a separate manual GitHub Actions `workflow_dispatch` input named `run_netns_integration`; normal core tests remain rootless and do not run it.
 - [ ] Record a successful integration run on a runner that provides network namespace capabilities.
