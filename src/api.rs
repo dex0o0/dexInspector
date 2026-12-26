@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fmt;
+use std::net::IpAddr;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -161,6 +162,101 @@ impl InspectionRequest {
                 .collect(),
         }
     }
+}
+
+/// A read-only kernel route lookup request.
+///
+/// Selectors map to the corresponding `ip route get` arguments. The destination
+/// is mandatory; every additional selector is optional and remains typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RouteQuery {
+    pub destination: IpAddr,
+    pub source: Option<IpAddr>,
+    pub uid: Option<u32>,
+    pub fwmark: Option<u32>,
+    pub input_interface: Option<String>,
+    pub output_interface: Option<String>,
+}
+
+impl RouteQuery {
+    pub fn new(destination: IpAddr) -> Self {
+        Self {
+            destination,
+            source: None,
+            uid: None,
+            fwmark: None,
+            input_interface: None,
+            output_interface: None,
+        }
+    }
+
+    /// Reject selectors that cannot describe one coherent kernel lookup.
+    pub fn validate(&self) -> Result<(), RouteQueryValidationError> {
+        if self
+            .source
+            .is_some_and(|source| source.is_ipv4() != self.destination.is_ipv4())
+        {
+            return Err(RouteQueryValidationError::AddressFamilyMismatch);
+        }
+
+        if self
+            .input_interface
+            .as_deref()
+            .is_some_and(|name| !valid_interface_name(name))
+        {
+            return Err(RouteQueryValidationError::InvalidInputInterface);
+        }
+
+        if self
+            .output_interface
+            .as_deref()
+            .is_some_and(|name| !valid_interface_name(name))
+        {
+            return Err(RouteQueryValidationError::InvalidOutputInterface);
+        }
+
+        Ok(())
+    }
+}
+
+fn valid_interface_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 15
+        && !bytes
+            .iter()
+            .any(|byte| *byte == b'/' || *byte == 0 || byte.is_ascii_whitespace())
+}
+
+/// Why a route query was rejected before running a kernel lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RouteQueryValidationError {
+    AddressFamilyMismatch,
+    InvalidInputInterface,
+    InvalidOutputInterface,
+}
+
+impl fmt::Display for RouteQueryValidationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            Self::AddressFamilyMismatch => {
+                "source and destination addresses must use the same IP family"
+            }
+            Self::InvalidInputInterface => "input interface name is invalid",
+            Self::InvalidOutputInterface => "output interface name is invalid",
+        };
+        formatter.write_str(message)
+    }
+}
+
+impl std::error::Error for RouteQueryValidationError {}
+
+/// The validated query together with the kernel's read-only lookup result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RouteQueryResult {
+    pub query: RouteQuery,
+    pub lookup: crate::model::RouteLookup,
 }
 
 /// Why an inspection request was rejected before execution.
@@ -535,8 +631,8 @@ mod tests {
     use super::{
         CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId,
         CollectorSelection, CollectorState, Evidence, EvidenceSource, InspectionEvent,
-        InspectionOutcome, InspectionRequest, RequestValidationError, RunId, Snapshot,
-        SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
+        InspectionOutcome, InspectionRequest, RequestValidationError, RouteQuery,
+        RouteQueryValidationError, RunId, Snapshot, SnapshotMetadata, SNAPSHOT_SCHEMA_VERSION,
     };
     use crate::model::{DnsConfig, DnsOwnership, NetworkServices, Report};
     use std::collections::BTreeSet;
@@ -635,6 +731,72 @@ mod tests {
             request.validate(),
             Err(RequestValidationError::CommandTimeoutExceedsCollectorTimeout)
         );
+    }
+
+    #[test]
+    fn route_query_accepts_matching_address_families_and_typed_selectors() {
+        let query = RouteQuery {
+            source: Some("192.0.2.10".parse().unwrap()),
+            uid: Some(1000),
+            fwmark: Some(0x42),
+            input_interface: Some("eth0".into()),
+            output_interface: Some("wg0".into()),
+            ..RouteQuery::new("8.8.8.8".parse().unwrap())
+        };
+
+        assert_eq!(query.validate(), Ok(()));
+    }
+
+    #[test]
+    fn route_query_rejects_mixed_address_families() {
+        let query = RouteQuery {
+            source: Some("2001:db8::1".parse().unwrap()),
+            ..RouteQuery::new("8.8.8.8".parse().unwrap())
+        };
+
+        assert_eq!(
+            query.validate(),
+            Err(RouteQueryValidationError::AddressFamilyMismatch)
+        );
+    }
+
+    #[test]
+    fn route_query_rejects_invalid_interface_selectors() {
+        let input_query = RouteQuery {
+            input_interface: Some("bad/name".into()),
+            ..RouteQuery::new("8.8.8.8".parse().unwrap())
+        };
+        let output_query = RouteQuery {
+            output_interface: Some("".into()),
+            ..RouteQuery::new("8.8.8.8".parse().unwrap())
+        };
+
+        assert_eq!(
+            input_query.validate(),
+            Err(RouteQueryValidationError::InvalidInputInterface)
+        );
+        assert_eq!(
+            output_query.validate(),
+            Err(RouteQueryValidationError::InvalidOutputInterface)
+        );
+    }
+
+    #[test]
+    fn route_query_round_trips_as_structured_json() {
+        let query = RouteQuery {
+            source: Some("192.0.2.10".parse().unwrap()),
+            uid: Some(1000),
+            fwmark: Some(7),
+            input_interface: Some("eth0".into()),
+            output_interface: None,
+            ..RouteQuery::new("8.8.8.8".parse().unwrap())
+        };
+
+        let encoded = serde_json::to_string(&query).unwrap();
+        let decoded: RouteQuery = serde_json::from_str(&encoded).unwrap();
+
+        assert_eq!(decoded, query);
+        assert_eq!(decoded.validate(), Ok(()));
     }
 
     #[test]
