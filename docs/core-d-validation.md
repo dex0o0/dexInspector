@@ -48,7 +48,7 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] Add `diagnose_snapshot_detailed(&Snapshot)` and additive detailed-finding types.
 - [x] `DNS001`: require a complete resolver collector or the single known `DNS_NAMESERVERS_EMPTY` partial outcome, zero item count, consistent structured issue metadata, and resolver provenance. The known partial case is medium confidence.
 - [x] `ROUTE001-IPV4` and `ROUTE001-IPV6`: require a complete address collector, a known unfiltered scope, and family-complete route coverage. A partial route collector may support one family only when the recorded failure is isolated to the other family.
-- [x] `INSPECT001`: require every issue to have a collector identity and a matching issue evidence record; confidence describes the existence of the recorded issues, not a network fault.
+- [x] `INSPECT001`: require every included quality issue to have a collector identity and a matching issue evidence record; the known `DNS_NAMESERVERS_EMPTY` observation is excluded because `DNS001` already represents it.
 - [x] Validate each evidence reference against the same snapshot, including identifier, collector, field path, and current observed value.
 - [x] Retain optional request scope. Filtered or unknown scope suppresses route-absence findings; old JSON without the field remains readable.
 - [x] Make offline comparison request-scope aware: interface, address, and route entities are compared only for matching known scopes; mismatches and unknown legacy scopes are explicit omissions.
@@ -85,7 +85,7 @@ The exact implementation must use structured collector outcomes and issue codes 
 | Collection completeness | Complete, partial, unavailable, unsupported, skipped, timed out, cancelled, and failed outcomes; family-specific partial route coverage. | More cross-collector contradictory/imported snapshot fixtures. |
 | Evidence integrity | Duplicate IDs and detailed-finding checks for dangling IDs, wrong collectors, wrong source kinds, wrong observed values, and missing or mismatched issue provenance. | More imported-snapshot/version migration fixtures and fuzz/property coverage. |
 
-Each detailed diagnostic rule must have a triggering fixture, a normal/intentional fixture, and fixtures for every missing or ambiguous prerequisite that could otherwise produce a false positive.
+Each detailed diagnostic rule must have a triggering fixture, a normal/intentional fixture, and fixtures for every missing or ambiguous prerequisite that could otherwise produce a false positive. The empty-resolver observation must produce `DNS001` without being repeated as `INSPECT001`.
 
 ## Isolated integration strategy
 
