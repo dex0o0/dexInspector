@@ -63,10 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             collector.duration_ms.unwrap_or_default()
         );
     }
-    println!(
-        "  collected issues: {}",
-        first.snapshot.issues.len()
-    );
+    println!("  collected issues: {}", first.snapshot.issues.len());
 
     let findings = diagnose_snapshot(&first.snapshot)?;
     println!("  offline findings: {}", findings.len());
@@ -86,10 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
 
     for change in comparison.changes {
-        println!(
-            "  {:?} {:?}: {}",
-            change.kind, change.entity, change.key
-        );
+        println!("  {:?} {:?}: {}", change.kind, change.entity, change.key);
     }
     for omission in comparison.omitted_collectors {
         println!(
@@ -129,10 +123,7 @@ fn print_event(event: InspectionEvent) {
             eprintln!("  issue {}: {}", issue.code, issue.message);
         }
         InspectionEvent::CollectorFinished { result, .. } => {
-            println!(
-                "  finished {}: {:?}",
-                result.collector, result.state
-            );
+            println!("  finished {}: {:?}", result.collector, result.state);
         }
         InspectionEvent::RunFinished { outcome, .. } => {
             println!("Inspection finished: {outcome:?}");
