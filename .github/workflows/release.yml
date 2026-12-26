@@ -1,0 +1,137 @@
+name: Build Linux release binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build Linux x86_64 binaries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Install GTK4 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libgtk-4-dev pkg-config
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate release tag and source
+        shell: bash
+        run: |
+          case "${GITHUB_REF_NAME}" in
+            v[0-9]*) ;;
+            *)
+              echo "::error::Release tags must start with v and contain a version."
+              exit 1
+              ;;
+          esac
+
+          if [[ ! -f gui/Cargo.toml ]]; then
+            echo "::error::The tagged commit does not contain the GTK4 frontend. Merge the GUI PR before creating a release tag."
+            exit 1
+          fi
+
+          package_version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "dex-inspector") | .version')"
+          tag_version="${GITHUB_REF_NAME#v}"
+
+          if [[ "$tag_version" != "$package_version" ]]; then
+            echo "::error::Tag version ($tag_version) does not match Cargo.toml version ($package_version)."
+            exit 1
+          fi
+
+      - name: Build CLI binary
+        run: cargo build --release --locked --bin dex-inspector
+
+      - name: Build GTK4 desktop binary
+        run: cargo build --manifest-path gui/Cargo.toml --release --bin dex-inspector-gtk
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          mkdir -p dist
+
+          install -Dm755 target/release/dex-inspector \
+            dist/dex-inspector-linux-x86_64
+          install -Dm755 gui/target/release/dex-inspector-gtk \
+            dist/dex-inspector-gtk-linux-x86_64
+
+          file dist/dex-inspector-linux-x86_64 dist/dex-inspector-gtk-linux-x86_64
+
+          ./dist/dex-inspector-linux-x86_64 --version
+
+          if ldd dist/dex-inspector-gtk-linux-x86_64 | tee dist/gtk-runtime-dependencies.txt | grep -q "not found"; then
+            echo "::error::The GTK4 binary has unresolved shared-library dependencies."
+            exit 1
+          fi
+
+          cat > dist/INSTALL.txt <<'EOF'
+          DexInspector Linux x86_64 release
+
+          Binaries:
+            dex-inspector-linux-x86_64      Command-line interface
+            dex-inspector-gtk-linux-x86_64  GTK4 desktop interface
+
+          Both files are Linux x86_64 executables.
+
+          The GTK4 desktop binary dynamically links to system libraries.
+          Install GTK4 runtime libraries on the target distribution before
+          launching it. The build dependency package name on Debian/Ubuntu
+          is libgtk-4-1; development headers are not required at runtime.
+
+          Verify downloaded files with:
+            sha256sum --check SHA256SUMS
+          EOF
+
+          (
+            cd dist
+            sha256sum \
+              dex-inspector-linux-x86_64 \
+              dex-inspector-gtk-linux-x86_64 \
+              INSTALL.txt \
+              gtk-runtime-dependencies.txt > SHA256SUMS
+          )
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
+          ## Linux x86_64 binaries
+
+          This release includes the DexInspector CLI and GTK4 desktop executable.
+
+          - The CLI binary is a Linux x86_64 executable.
+          - The desktop binary dynamically links GTK4 and requires the GTK4 runtime libraries provided by the target distribution.
+          - See INSTALL.txt for details and SHA256SUMS to verify the assets.
+
+          Other architectures and operating systems are not built by this workflow yet.
+          EOF
+
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/dex-inspector-linux-x86_64 \
+            dist/dex-inspector-gtk-linux-x86_64 \
+            dist/INSTALL.txt \
+            dist/gtk-runtime-dependencies.txt \
+            dist/SHA256SUMS \
+            --verify-tag \
+            --title "DexInspector ${GITHUB_REF_NAME}" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

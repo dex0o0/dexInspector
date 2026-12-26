@@ -8,7 +8,8 @@ DexInspector collects a structured snapshot of local network state and asks the 
 
 - **Milestone 1 — Network and DNS discovery:** implemented and validated on the maintainer's Arch Linux system.
 - **Milestone 2 — Shared Rust core:** merged. The CLI uses the public `dex_inspector` library API; a public API compile test and library example are included.
-- **Milestone 3 — GTK4 desktop application:** initial read-only frontend implemented on a separate package; further UI refinement and validation remain in progress.
+- **Milestone 3 — GTK4 desktop application:** initial read-only frontend merged; runtime validation and UI refinement remain in progress.
+- **Tagged Linux binary releases:** workflow is prepared; the first release requires a matching version tag.
 - **Milestone 4 — Cross-distribution validation and hardening:** planned.
 
 See [ROADMAP.md](ROADMAP.md) for the current checklist and [docs/architecture.md](docs/architecture.md) for implementation boundaries.
@@ -82,6 +83,25 @@ cargo run --manifest-path gui/Cargo.toml
 ```
 
 The desktop application refreshes its snapshot on demand. System inspection and destination route lookups run on worker threads; GTK widgets are only accessed from the main thread.
+
+## Tagged Linux releases
+
+After the GTK4 frontend is merged, push a semantic version tag matching the root package version:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The tag workflow builds two Linux x86_64 executables and creates a GitHub Release:
+
+- `dex-inspector-linux-x86_64` — CLI.
+- `dex-inspector-gtk-linux-x86_64` — GTK4 desktop interface.
+- `SHA256SUMS`, `INSTALL.txt`, and `gtk-runtime-dependencies.txt` — integrity and runtime information.
+
+The GUI executable dynamically links GTK4 system libraries; it is not a self-contained desktop bundle. Install the GTK4 runtime package on the target system before launching it. This initial workflow targets Linux x86_64 only.
+
+The workflow verifies that the pushed tag matches the root Cargo package version and refuses to publish a release if the tagged commit does not contain the GUI package.
 
 ## Rust library API
 
