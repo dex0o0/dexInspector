@@ -35,7 +35,7 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Serde deserialization and snapshot validation tests added.
 - [x] Confirm formatting, Clippy, core tests, and GUI tests in CI on the Core A revision.
 
-**Core B — collector/adapter isolation: implemented on this PR; latest CI pending.**
+**Core B — collector/adapter isolation: implemented on this PR; combined CI passed.**
 
 - [x] Split discovery into seven independently executed collectors.
 - [x] Add fakeable filesystem and typed command platform ports.
@@ -43,7 +43,7 @@ The GTK4 application already exists as a functional prototype. It will not recei
 - [x] Add per-collector deadlines, linked cancellation, and partial snapshot outcomes.
 - [x] Route legacy `inspect` and `explain_route` through the engine/platform path.
 - [x] Add fixture coverage for full/partial snapshots, selective collectors, timeout, cancellation, and optional-source skipping.
-- [ ] Verify the combined Core A+B revision in CI.
+- [x] Verify formatting, Clippy, core tests, and GUI tests in CI (run `51928057835`).
 - [ ] Perform real-host runtime validation on Arch Linux.
 
 ## Baseline — CLI network inspection
