@@ -110,8 +110,10 @@ impl Default for InspectionRequest {
 impl InspectionRequest {
     /// Validate request values before any platform access or process execution.
     pub fn validate(&self) -> Result<(), RequestValidationError> {
-        if matches!(&self.collectors, CollectorSelection::Only(collectors) if collectors.is_empty())
-        {
+        if matches!(
+            &self.collectors,
+            CollectorSelection::Only(collectors) if collectors.is_empty()
+        ) {
             return Err(RequestValidationError::EmptyCollectorSelection);
         }
 
