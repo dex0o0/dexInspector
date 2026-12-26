@@ -1108,6 +1108,48 @@ mod tests {
     }
 
     #[test]
+    fn parses_policy_rule_actions_and_ipv6_prefix_selectors() {
+        let ipv4 = parse_policy_rules(
+            r#"[
+                {"priority":90,"action":"unreachable","table":"main"},
+                {"priority":100,"action":"goto","goto":200},
+                {"priority":200,"action":"lookup","table":100,"fwmark":"0x20/0xff","suppress_prefixlen":0}
+            ]"#,
+            "ipv4",
+        )
+        .unwrap();
+
+        assert_eq!(ipv4[0].action.as_deref(), Some("unreachable"));
+        assert_eq!(ipv4[1].action.as_deref(), Some("goto"));
+        assert_eq!(ipv4[1].goto, Some(200));
+        assert_eq!(ipv4[2].action.as_deref(), Some("lookup"));
+        assert_eq!(ipv4[2].suppress_prefixlen, Some(0));
+        assert_eq!(ipv4[2].fwmark.as_deref(), Some("0x20/0xff"));
+
+        let ipv6 = parse_policy_rules(
+            r#"[{
+                "priority":150,
+                "src":"2001:db8:1::",
+                "srclen":64,
+                "dst":"2001:db8:2::",
+                "dstlen":64,
+                "action":"blackhole",
+                "table":200,
+                "protocol":186
+            }]"#,
+            "ipv6",
+        )
+        .unwrap();
+
+        assert_eq!(ipv6[0].family, "ipv6");
+        assert_eq!(ipv6[0].source.as_deref(), Some("2001:db8:1::/64"));
+        assert_eq!(ipv6[0].destination.as_deref(), Some("2001:db8:2::/64"));
+        assert_eq!(ipv6[0].action.as_deref(), Some("blackhole"));
+        assert_eq!(ipv6[0].table.as_deref(), Some("200"));
+        assert_eq!(ipv6[0].protocol.as_deref(), Some("186"));
+    }
+
+    #[test]
     fn parses_tunnel_style_interfaces_and_routes_without_inferring_vpn_ownership() {
         let addresses = parse_ip_addresses(
             r#"[{"ifname":"wg0","addr_info":[{"family":"inet","local":"10.8.0.2","prefixlen":32,"scope":"global"}]},
