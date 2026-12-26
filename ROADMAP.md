@@ -64,7 +64,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: implementation in progress.** The detailed snapshot-diagnosis API covers all four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, the rule catalog, resolver read-failure/multi-entry fixtures, policy-rule action/IPv6 fixtures, and an opt-in disposable namespace integration harness are implemented. The privileged namespace integration now passes on the maintainer's Arch Linux host (2026-12-26). The live harness passed on Ubuntu 24.04.5 LTS (systemd + systemd-resolved) and in an Alpine 3.22 no-systemd container. The Arch namespace test is also recorded as passed. NetworkManager, ConnMan, and openresolv live resolver hosts plus a real Alpine/OpenRC VM/host remain open.
+**Status: implementation complete; cross-manager and non-systemd host validation remain in progress.** The detailed snapshot-diagnosis API covers all four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, the rule catalog, resolver read-failure/multi-entry fixtures, policy-rule action/IPv6 fixtures, and an opt-in disposable namespace integration harness are implemented. The privileged namespace integration now passes on the maintainer's Arch Linux host (2026-12-26). The live harness passed on Ubuntu 24.04.5 LTS (systemd + systemd-resolved) and in an Alpine 3.22 no-systemd container. The Arch namespace test is also recorded as passed. NetworkManager, ConnMan, and openresolv live resolver hosts plus a real Alpine/OpenRC VM/host remain open.
 
 - [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
 - [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
@@ -208,7 +208,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
 - [x] Add parser/model fixtures for NetworkManager/systemd unit state, resolver-manager target families, policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
-- [ ] Expand resolver-file edge cases and validate manager-specific behavior on additional live distributions.
+- [ ] Validate manager-specific resolver behavior on additional live hosts; resolver-file edge-case fixtures are already implemented.
 - [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
 - [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
 
