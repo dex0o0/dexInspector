@@ -7,7 +7,7 @@
 use crate::api::{
     CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult,
     CollectorState, Evidence, EvidenceSource, InspectionError, InspectionEvent, InspectionOutcome,
-    InspectionRequest, InspectionResult, RunId, Snapshot, SnapshotMetadata,
+    InspectionRequest, InspectionResult, RunId, Snapshot, SnapshotMetadata, SnapshotScope,
     SNAPSHOT_SCHEMA_VERSION,
 };
 use crate::collectors::{built_in_collectors, Collector, CollectorContext, CollectorExecution};
@@ -167,6 +167,16 @@ impl Inspector {
                     .collect(),
             };
 
+            for (issue_index, issue) in execution.issues.iter().enumerate() {
+                evidence.push(Evidence {
+                    id: format!("issue-{}-{issue_index}", collector_id.as_str()),
+                    source: EvidenceSource::CollectionIssue,
+                    subject: Some(format!("{}:{}", collector_id.as_str(), issue.code)),
+                    observed_at_unix_ms: Some(finished_at_unix_ms),
+                    description: issue.message.clone(),
+                });
+            }
+
             if matches!(
                 result.state,
                 CollectorState::Complete | CollectorState::Partial
@@ -226,6 +236,7 @@ impl Inspector {
         };
 
         let snapshot = Snapshot {
+            scope: Some(SnapshotScope::from_request(&request)),
             metadata: SnapshotMetadata {
                 schema_version: SNAPSHOT_SCHEMA_VERSION,
                 run_id: run_id.clone(),
