@@ -121,7 +121,12 @@ impl PlatformCommand {
             Self::IpRouteGet(query) => {
                 let mut args = vec![
                     "-j".into(),
-                    if query.destination.is_ipv4() { "-4" } else { "-6" }.into(),
+                    if query.destination.is_ipv4() {
+                        "-4"
+                    } else {
+                        "-6"
+                    }
+                    .into(),
                     "route".into(),
                     "get".into(),
                     query.destination.to_string(),
@@ -144,7 +149,7 @@ impl PlatformCommand {
                 }
 
                 ("ip", args)
-            },
+            }
             Self::SystemdShow(unit) => (
                 "systemctl",
                 vec![
@@ -614,8 +619,21 @@ mod tests {
         assert_eq!(
             args,
             [
-                "-j", "-4", "route", "get", "8.8.8.8", "from", "192.0.2.10",
-                "iif", "eth0", "oif", "wg0", "mark", "66", "uid", "1000"
+                "-j",
+                "-4",
+                "route",
+                "get",
+                "8.8.8.8",
+                "from",
+                "192.0.2.10",
+                "iif",
+                "eth0",
+                "oif",
+                "wg0",
+                "mark",
+                "66",
+                "uid",
+                "1000"
             ]
         );
     }
