@@ -99,10 +99,7 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
 pub fn explain_route(destination: IpAddr) -> Result<RouteLookup, String> {
     let destination_text = destination.to_string();
     let family_arg = if destination.is_ipv4() { "-4" } else { "-6" };
-    let output = run_command(
-        "ip",
-        &["-j", family_arg, "route", "get", &destination_text],
-    )?;
+    let output = run_command("ip", &["-j", family_arg, "route", "get", &destination_text])?;
     parse_route_lookup(&output, &destination_text)
 }
 
@@ -274,8 +271,8 @@ fn parse_routes(input: &str, family: &str) -> Result<Vec<Route>, String> {
 }
 
 fn parse_policy_rules(input: &str, family: &str) -> Result<Vec<PolicyRule>, String> {
-    let document: Value = serde_json::from_str(input)
-        .map_err(|error| format!("invalid 'ip rule' JSON: {error}"))?;
+    let document: Value =
+        serde_json::from_str(input).map_err(|error| format!("invalid 'ip rule' JSON: {error}"))?;
     let entries = document
         .as_array()
         .ok_or_else(|| "'ip rule' JSON did not contain an array".to_owned())?;
@@ -304,7 +301,10 @@ fn parse_policy_rules(input: &str, family: &str) -> Result<Vec<PolicyRule>, Stri
                 .and_then(|value| u32::try_from(value).ok()),
             ip_protocol: entry.get("ipproto").and_then(value_as_string),
             table: entry.get("table").and_then(value_as_string),
-            action: entry.get("action").and_then(Value::as_str).map(str::to_owned),
+            action: entry
+                .get("action")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
             goto: entry
                 .get("goto")
                 .and_then(Value::as_u64)

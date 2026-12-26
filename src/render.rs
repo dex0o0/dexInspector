@@ -131,9 +131,7 @@ pub fn print_route_explanation(result: &RouteLookup) {
         println!("  lookup UID: {uid}");
     }
 
-    println!(
-        "\nThis is the kernel's result for a destination-only route lookup."
-    );
+    println!("\nThis is the kernel's result for a destination-only route lookup.");
     println!("Read-only inspection: no network settings were changed.");
 }
 
