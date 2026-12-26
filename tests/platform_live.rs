@@ -1,0 +1,132 @@
+//! Opt-in live validation for Linux distribution and resolver-manager behavior.
+//!
+//! Run on a target host with:
+//! DEX_INSPECTOR_LIVE_VALIDATION=1 DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd \
+//!   cargo test --test platform_live -- --nocapture
+//!
+//! Set DEX_INSPECTOR_EXPECT_DNS_OWNER to one of the observed owner hints
+//! (for example "systemd-resolved", "NetworkManager", "ConnMan",
+//! "resolvconf/openresolv", or "unknown") to make resolver ownership an
+//! assertion instead of a recorded observation. This test is read-only.
+
+use dex_inspector::{
+    api::{CollectorId, CollectorState, InspectionRequest},
+    Inspector,
+};
+use std::env;
+use std::process::Command;
+
+const ENABLE_ENV: &str = "DEX_INSPECTOR_LIVE_VALIDATION";
+const EXPECT_MANAGER_ENV: &str = "DEX_INSPECTOR_EXPECT_SERVICE_MANAGER";
+const EXPECT_DNS_OWNER_ENV: &str = "DEX_INSPECTOR_EXPECT_DNS_OWNER";
+
+fn os_release_name() -> String {
+    std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|contents| {
+            contents.lines().find_map(|line| {
+                line.strip_prefix("PRETTY_NAME=")
+                    .map(|value| value.trim_matches('"').to_owned())
+            })
+        })
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+fn kernel_release() -> String {
+    Command::new("uname")
+        .arg("-r")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+#[test]
+fn records_live_platform_and_resolver_behavior() {
+    if env::var(ENABLE_ENV).ok().as_deref() != Some("1") {
+        eprintln!("skipping live platform validation: set {ENABLE_ENV}=1 to opt in");
+        return;
+    }
+
+    let inspector = Inspector::linux().expect("Linux inspector should initialize");
+    let result = inspector
+        .run(InspectionRequest::default())
+        .expect("read-only Linux inspection should produce a snapshot");
+    result
+        .snapshot
+        .validate()
+        .expect("live snapshot should satisfy the public snapshot contract");
+
+    let snapshot = &result.snapshot;
+    let manager = &snapshot.report.network_services.service_manager;
+    let manager_result = snapshot
+        .collectors
+        .iter()
+        .find(|item| item.collector == CollectorId::NetworkServices)
+        .expect("network-services collector result should be present");
+
+    if let Ok(expected) = env::var(EXPECT_MANAGER_ENV) {
+        assert_eq!(
+            manager, &expected,
+            "unexpected service-manager detection on {}",
+            os_release_name()
+        );
+        match expected.as_str() {
+            "systemd" => assert_ne!(
+                manager_result.state,
+                CollectorState::Unsupported,
+                "systemd was detected but service discovery was marked unsupported"
+            ),
+            "not_detected" => {
+                assert_eq!(manager_result.state, CollectorState::Unsupported);
+                assert!(manager_result
+                    .issue_codes
+                    .iter()
+                    .any(|code| code == "SERVICE_MANAGER_UNAVAILABLE"));
+            }
+            _ => panic!(
+                "unsupported expected manager '{expected}'; use 'systemd' or 'not_detected'"
+            ),
+        }
+    }
+
+    let dns = &snapshot.report.dns_ownership;
+    let observed_owner = dns.owner_hint.as_deref().unwrap_or("unknown");
+    if let Ok(expected) = env::var(EXPECT_DNS_OWNER_ENV) {
+        assert_eq!(
+            observed_owner, expected,
+            "resolver owner mismatch for {} (symlink target: {:?}, resolved target: {:?})",
+            os_release_name(),
+            dns.symlink_target,
+            dns.resolved_target
+        );
+    }
+
+    let output = serde_json::json!({
+        "distribution": os_release_name(),
+        "kernel": kernel_release(),
+        "service_manager": manager,
+        "network_services_collector": {
+            "state": format!("{:?}", manager_result.state),
+            "issue_codes": manager_result.issue_codes,
+        },
+        "resolver": {
+            "source": snapshot.report.dns.source,
+            "is_symlink": dns.is_symlink,
+            "symlink_target": dns.symlink_target,
+            "resolved_target": dns.resolved_target,
+            "owner_hint": observed_owner,
+            "confidence": dns.confidence,
+            "evidence": dns.evidence,
+            "nameservers": snapshot.report.dns.nameservers,
+        },
+        "collector_results": snapshot.collectors,
+        "collection_issues": snapshot.issues,
+    });
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&output).expect("validation summary should serialize")
+    );
+}
