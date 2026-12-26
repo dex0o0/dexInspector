@@ -8,13 +8,14 @@ The current implementation consists of a reusable synchronous Rust library, a li
 
 ## Components
 
-- **Library API:** exposes structured report models, `inspect`, and `explain_route` for Rust frontends.
-- **CLI binary:** parses inspection and route-explanation commands and selects text or JSON output by calling the library.
+- **Library API:** exposes structured report models, `inspect`, `explain_route`, and the pure `diagnose` analyzer for Rust frontends.
+- **CLI binary:** parses inspection, diagnostics, and route-explanation commands and selects text or JSON output by calling the library.
 - **GTK4 frontend:** presents the report in a native desktop window, supports manual refresh, and requests destination-only route lookups through the shared API.
 - **Discovery:** reads link metadata from sysfs, address/route/policy-rule data from iproute2 JSON output, resolver configuration from `/etc/resolv.conf`, and optional service state from read-only systemctl queries.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
-- **Model:** defines the versioned report structures shared by all output formats.
+- **Diagnostics engine:** evaluates an already collected `Report` using deterministic rules. It performs no system calls and returns findings with stable codes, severity, evidence, and cautious recommendations.
+- **Model:** defines the report, route-lookup, collection-diagnostic, and analysis-finding structures shared by consumers.
 - **Renderer:** prints a human-readable summary in the CLI. JSON serialization uses the same model structures.
 
 The discovery layer invokes `ip` and `systemctl` with fixed argument arrays through `std::process::Command`. It does not use a shell and does not accept arbitrary commands from the user. Route destinations are parsed as IP addresses before they are passed to `ip route get`. Argument parsing and terminal formatting remain in the CLI, so frontends consume the same models without depending on terminal output.
@@ -35,7 +36,8 @@ The package is named `dex-inspector`; its Rust library crate is `dex_inspector`.
 
 - `inspect(Option<&str>) -> Result<Report, String>` collects the current system snapshot. An optional interface name filters the interface list and associated routes.
 - `explain_route(IpAddr) -> Result<RouteLookup, String>` asks the kernel for a destination-only route lookup.
-- Public report structures are exposed under `dex_inspector::model`.
+- `diagnose(&Report) -> Vec<Finding>` evaluates the supplied snapshot only; it does not refresh the host or make changes.
+- Public report, lookup, and finding structures are exposed under `dex_inspector::model`.
 
 The library has no GTK or terminal-rendering dependency. The CLI and GUI call this API directly rather than invoke the CLI as a subprocess or parse its output.
 
@@ -52,7 +54,9 @@ The initial GTK4 frontend contains these views:
 
 Refresh and route lookups run on named worker threads. Results are passed back through channels and polled by the GLib main loop. GTK widgets are only accessed from the main thread. Refresh is user-initiated; the application does not run a daemon or periodic background scan.
 
-The first GUI iteration is observational only. It does not expose controls to change interfaces, routes, policy rules, DNS, firewall rules, or service state.
+The first GUI iteration is observational only. It does not expose controls to change interfaces, routes, policy rules, DNS, firewall rules, or service state. The first rule-based diagnostics API is currently exposed to library and CLI consumers; the GTK view still needs to present those findings.
+
+The future network controller is intentionally not part of this package boundary. It must be a separate, opt-in layer with ownership detection, dry-run planning, explicit apply, state backup, verification, and rollback.
 
 ## Data sources
 
@@ -88,12 +92,13 @@ A source may be unavailable or partially readable. Such cases are represented as
 6. Service status is queried with `systemctl show` only; DexInspector never starts, stops, enables, disables, or reloads a service.
 7. DNS ownership is reported as evidence and confidence, not inferred from service activity alone.
 8. The initial GUI is also read-only and has no network-configuration controls.
-9. Future mutation features must be isolated from discovery and designed with dry-run, explicit apply, state backup, and rollback.
+9. The diagnostics engine is a pure function over a supplied report; it performs no refresh, probing, privilege escalation, or writes.
+10. Future mutation features must be isolated from discovery and diagnostics and designed with dry-run, explicit apply, state backup, verification, and rollback.
 10. NetworkManager, systemd-networkd, firewalld/nftables, VPN clients, and third-party routing managers must be considered before any future rule-management feature is enabled.
 
 ## Current quality coverage
 
-The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification, systemd status parsing, route ordering, and a compile-time check of the public library API.
+The repository CI workflow checks formatting, runs Clippy with warnings denied, and executes all targets' tests for both the root package and the optional GTK4 package. The test suite includes CLI argument parsing, report parser behavior, route-lookup status handling, resolver ownership classification, systemd status parsing, route ordering, diagnostic rule fixtures, and a compile-time check of the public library API.
 
 The maintainer has validated the discovery report on Arch Linux. The initial GTK4 frontend still requires runtime validation on the maintainer's desktop. Cross-distribution and non-systemd validation remain future work. A successful CI result for a given commit should be verified from that commit's GitHub Actions run rather than inferred from the presence of the workflow file.
 
@@ -117,11 +122,19 @@ The maintainer has validated the discovery report on Arch Linux. The initial GTK
 - Destination-only IPv4/IPv6 route explanation.
 - Read-only safety boundary.
 
-The next work is maintainer-side runtime validation, UI refinement, and stronger partial-data presentation.
+The next work is maintainer-side runtime validation, UI refinement, and showing rule-based findings in the Diagnostics view.
 
 ### Milestone 4 — Validation and distribution
 
 Validate on additional distributions and service-manager configurations, expand fixtures for resolver edge cases, audit subprocess behavior and failure handling, and document packaging.
+
+### Milestone 5 — Read-only diagnostics
+
+Initial pure rule engine and CLI command are in progress. Early rules cover empty observed nameserver lists, global addresses without an observed default route, and incomplete collection warnings. Findings are observations with evidence, not definitive connectivity tests.
+
+### Milestone 6 — Explicit network controller
+
+Design only. Any future controller must be isolated from the read-only core and require owner detection, dry-run, explicit confirmation, backup, post-change verification, and rollback. It must fail closed on ambiguous configuration ownership.
 
 ### Later research — Application-specific routing
 
