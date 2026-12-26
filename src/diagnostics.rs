@@ -4,9 +4,7 @@
 //! intentionally prefer informational observations when the available evidence
 //! cannot prove that a configuration is broken.
 
-use crate::model::{
-    Finding, FindingSeverity, Report,
-};
+use crate::model::{Finding, FindingSeverity, Report};
 
 /// Analyze a collected report and return deterministic, evidence-backed findings.
 ///
@@ -15,7 +13,14 @@ use crate::model::{
 pub fn diagnose(report: &Report) -> Vec<Finding> {
     let mut findings = Vec::new();
 
-    if report.dns.nameservers.is_empty() {
+    let dns_source_unavailable = report.diagnostics.iter().any(|diagnostic| {
+        diagnostic.component == "dns"
+            && !diagnostic
+                .message
+                .starts_with("no nameserver entries were found")
+    });
+
+    if report.dns.nameservers.is_empty() && !dns_source_unavailable {
         findings.push(Finding {
             code: "DNS001".into(),
             severity: FindingSeverity::Info,
@@ -32,7 +37,22 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
         });
     }
 
+    let addresses_unavailable = report
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.component == "addresses");
+
     for (family, label) in [("ipv4", "IPv4"), ("ipv6", "IPv6")] {
+        let route_component = format!("routes_{family}");
+        let route_data_unavailable = report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.component == route_component);
+
+        if addresses_unavailable || route_data_unavailable {
+            continue;
+        }
+
         let configured_interfaces: Vec<&str> = report
             .interfaces
             .iter()
@@ -53,6 +73,12 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
         });
 
         if !has_default_route {
+            let family_route_count = report
+                .routes
+                .iter()
+                .filter(|route| route.family == family)
+                .count();
+
             findings.push(Finding {
                 code: format!("ROUTE001-{}", family.to_ascii_uppercase()),
                 severity: FindingSeverity::Info,
@@ -61,8 +87,11 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
                     "A global {label} address is configured, but no {label} default route was found in the collected routing tables."
                 ),
                 evidence: vec![
-                    format!("Interfaces with global {label} addresses: {}", configured_interfaces.join(", ")),
-                    format!("Collected {label} routes: {}", report.routes.iter().filter(|route| route.family == family).count()),
+                    format!(
+                        "Interfaces with global {label} addresses: {}",
+                        configured_interfaces.join(", ")
+                    ),
+                    format!("Collected {label} routes: {family_route_count}"),
                     "Route discovery queried all routing tables.".into(),
                 ],
                 recommendation: "This can be intentional on LAN-only or policy-routed systems. If this host is expected to reach destinations outside its directly connected networks, review the routing tables and policy rules with your network manager before changing anything.".into(),
@@ -70,9 +99,19 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
         }
     }
 
-    if !report.diagnostics.is_empty() {
-        let evidence = report
-            .diagnostics
+    let incomplete_diagnostics: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            !(diagnostic.component == "dns"
+                && diagnostic
+                    .message
+                    .starts_with("no nameserver entries were found"))
+        })
+        .collect();
+
+    if !incomplete_diagnostics.is_empty() {
+        let evidence = incomplete_diagnostics
             .iter()
             .map(|diagnostic| format!("{}: {}", diagnostic.component, diagnostic.message))
             .collect();
@@ -83,7 +122,7 @@ pub fn diagnose(report: &Report) -> Vec<Finding> {
             title: "Some inspection data may be incomplete".into(),
             summary: format!(
                 "{} data-source warning(s) were reported while collecting the snapshot.",
-                report.diagnostics.len()
+                incomplete_diagnostics.len()
             ),
             evidence,
             recommendation: "Review the evidence below. Findings based on unavailable or partially read sources may be incomplete; install or enable nothing automatically just to silence this warning.".into(),
@@ -106,8 +145,8 @@ fn is_default_route_destination(family: &str, destination: &str) -> bool {
 mod tests {
     use super::diagnose;
     use crate::model::{
-        Diagnostic, DiagnosticSeverity, DnsConfig, DnsOwnership, FindingSeverity,
-        InterfaceAddress, NetworkInterface, NetworkServices, Report, Route,
+        Diagnostic, DiagnosticSeverity, DnsConfig, DnsOwnership, FindingSeverity, InterfaceAddress,
+        NetworkInterface, NetworkServices, Report, Route,
     };
 
     fn sample_report() -> Report {
@@ -174,10 +213,22 @@ mod tests {
         }
     }
 
+    fn warning(component: &str, message: &str) -> Diagnostic {
+        Diagnostic {
+            severity: DiagnosticSeverity::Warning,
+            component: component.into(),
+            message: message.into(),
+        }
+    }
+
     #[test]
     fn reports_no_nameserver_entries_without_claiming_dns_is_down() {
         let mut report = sample_report();
         report.dns.nameservers.clear();
+        report.diagnostics.push(warning(
+            "dns",
+            "no nameserver entries were found in /etc/resolv.conf",
+        ));
 
         let findings = diagnose(&report);
 
@@ -185,6 +236,20 @@ mod tests {
         assert_eq!(findings[0].code, "DNS001");
         assert!(matches!(findings[0].severity, FindingSeverity::Info));
         assert!(findings[0].summary.contains("no nameserver entries"));
+    }
+
+    #[test]
+    fn does_not_infer_missing_nameservers_when_resolver_file_cannot_be_read() {
+        let mut report = sample_report();
+        report.dns.nameservers.clear();
+        report
+            .diagnostics
+            .push(warning("dns", "cannot read /etc/resolv.conf: permission denied"));
+
+        let findings = diagnose(&report);
+
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].code, "INSPECT001");
     }
 
     #[test]
@@ -200,6 +265,22 @@ mod tests {
         assert_eq!(findings[0].code, "ROUTE001-IPV4");
         assert!(matches!(findings[0].severity, FindingSeverity::Info));
         assert!(findings[0].evidence.iter().any(|item| item.contains("enp4s0")));
+    }
+
+    #[test]
+    fn does_not_infer_missing_default_route_when_route_discovery_failed() {
+        let mut report = sample_report();
+        report
+            .interfaces
+            .push(global_interface("enp4s0", "ipv4", "192.0.2.10"));
+        report
+            .diagnostics
+            .push(warning("routes_ipv4", "ip route query failed"));
+
+        let findings = diagnose(&report);
+
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].code, "INSPECT001");
     }
 
     #[test]
@@ -236,11 +317,9 @@ mod tests {
     #[test]
     fn includes_partial_inspection_warnings_as_evidence() {
         let mut report = sample_report();
-        report.diagnostics.push(Diagnostic {
-            severity: DiagnosticSeverity::Warning,
-            component: "routes_ipv6".into(),
-            message: "ip command unavailable".into(),
-        });
+        report
+            .diagnostics
+            .push(warning("routes_ipv6", "ip command unavailable"));
 
         let findings = diagnose(&report);
 
