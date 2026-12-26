@@ -35,7 +35,7 @@ DexInspector is a read-only Linux network inspection tool. The roadmap prioritiz
   - dhcpcd
   - netctl
   - wicked
-  - InterMux watcher is reported separately as a routing helper, when installed
+- [x] Inspect the InterMux watcher separately as a routing helper, when installed.
 - [x] Inspect common resolver services:
   - systemd-resolved
   - dnsmasq
