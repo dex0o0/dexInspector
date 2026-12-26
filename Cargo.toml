@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2021"
 description = "Read-only Linux network inspection library and CLI"
 repository = "https://github.com/dex0o0/dexInspector"
-homepage = "https://github.com/dex0o0/dexInspector"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
 keywords = ["linux", "network", "routing", "dns", "inspection"]
