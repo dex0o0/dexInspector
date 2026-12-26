@@ -7,8 +7,8 @@ This document records what is validated today and defines the evidence and envir
 | Environment | Validation level | Recorded status | What this proves |
 |---|---|---|---|
 | Arch Linux on the maintainer's machine | Live host | Completed for the current seven-collector inspection | The Linux adapter successfully collected interfaces, addresses, routes, policy rules, DNS configuration, resolver ownership, and network-service state in the observed run. The run reported all seven collectors complete, zero collection issues, and no offline findings. |
-| GitHub Actions `ubuntu-latest` | CI | Automated checks pass | Formatting, Clippy, core tests, and GTK tests pass in the CI environment. This is not a live compatibility test of multiple Ubuntu network-manager configurations. |
-| Fake-platform and parser fixtures | Unit tests | Expanded in this PR | Includes detailed DNS/route/issue provenance rules, family-specific route coverage, systemd active/inactive/missing states, non-systemd degradation, known resolver target families, policy-rule selectors, and tunnel-style interface/route shapes. These remain model/parser fixtures, not live validation of the corresponding services. |
+| GitHub Actions `ubuntu-latest` | CI | Core D checks are being run on this PR; the last observed attempt failed before tests on formatting/Clippy and is being corrected. | CI validates formatting, Clippy, core tests, and GTK tests. It is not a live compatibility test of multiple Ubuntu network-manager configurations. |
+| Fake-platform and parser fixtures | Unit tests | Expanded in this PR | Includes detailed DNS/route/issue provenance rules, family-specific route coverage and issue ownership, unreadable/missing/empty resolver sources, multiple nameservers with search-domain/options parsing, systemd active/inactive/missing states, non-systemd degradation, policy-rule actions and IPv4/IPv6 selectors, and tunnel-style interface/route shapes. These remain model/parser fixtures, not live validation of the corresponding services. |
 | Additional systemd distribution | Live VM/host | Not yet recorded | Required before claiming broader live support. Debian stable or Fedora are candidate targets, not yet validated. |
 | Non-systemd distribution | Live VM/host | Not yet recorded | Required to verify service discovery degrades explicitly and collectors remain useful without systemd. Alpine with OpenRC is a candidate, not yet validated. |
 | Disposable network namespace / VM integration | Isolated integration | Opt-in test implemented; live run not yet recorded | `tests/netns.rs` creates a disposable namespace and a dummy interface/address/default route inside it, runs the inspector in that namespace, and removes the namespace with a cleanup guard. It is not run in the default rootless test suite. |
@@ -53,10 +53,10 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] Retain optional request scope. Filtered or unknown scope suppresses route-absence findings; old JSON without the field remains readable.
 - [x] Make offline comparison request-scope aware: interface, address, and route entities are compared only for matching known scopes; mismatches and unknown legacy scopes are explicit omissions.
 - [x] Preserve the legacy `Finding`, `diagnose(&Report)`, and `diagnose_snapshot(&Snapshot)` API.
-- [x] Expand service-manager state, known resolver target, policy-routing selector, tunnel-style address/route, and non-systemd degradation fixtures.
+- [x] Expand service-manager state, known resolver targets, resolver read-failure/empty/multi-entry parsing, policy-routing selectors/actions across IPv4 and IPv6, tunnel-style address/routes, and non-systemd degradation fixtures.
 - [x] Add an opt-in disposable network namespace integration test and a manual GitHub Actions job. It explicitly skips when the required tool or namespace privilege is unavailable.
-- [ ] Expand remaining resolver-file layouts (unreadable/missing sources, multiple nameservers, and manager-specific live arrangements) with focused fixtures.
-- [ ] Live-test another systemd distribution and a non-systemd distribution before claiming broader support.
+- [x] Add focused fixtures for unreadable/missing resolver sources, empty files, multiple nameservers, search domains/options, and nameserver deduplication.
+- [ ] Validate manager-specific resolver arrangements and cross-manager combinations on live hosts/VMs.
 - [ ] Live-test another systemd distribution and a non-systemd distribution before claiming broader support.
 
 The exact rule prerequisites and limitations are published in [diagnostic-rules.md](diagnostic-rules.md).
@@ -80,8 +80,8 @@ The exact implementation must use structured collector outcomes and issue codes 
 |---|---|---|
 | Network managers and service manager | Loaded/active, loaded/inactive, missing and incomplete unit-property parsing; non-systemd collection is explicitly Unsupported. | Live behavior across different service-manager versions and distributions; additional manager combinations. |
 | VPN-related observations | Generic `wg0`/`tun0` interface addresses and routes plus alternate routing tables are parsed. | No VPN ownership or comprehensive VPN detection is implemented. Add such claims only with a dedicated supported source/model. |
-| Policy routing | Source/destination prefixes, fwmark/fwmask, UID range, input/output interface, IP protocol, and alternate-table parsing. | Unreachable/goto/suppress actions, IPv6 policy selectors, and representative live multi-table configurations. |
-| Resolver configuration | Known systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv target families; relative symlink normalization; regular-file and unknown-target behavior. | Missing/unreadable files, multiple nameservers/search domains, and manager-specific live arrangements. |
+| Policy routing | Source/destination prefixes, fwmark/fwmask, UID range, input/output interface, IP protocol, alternate-table parsing, lookup/unreachable/goto/blackhole actions, goto targets, and suppress-prefix-length parsing across IPv4 and IPv6 fixtures. | Representative live multi-table configurations on additional distributions. |
+| Resolver configuration | Known systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv target families; relative symlink normalization; regular files; missing and unreadable files; empty sources; multiple nameservers; search domains/options and deduplication. | Manager-specific live arrangements and additional cross-manager combinations. |
 | Collection completeness | Complete, partial, unavailable, unsupported, skipped, timed out, cancelled, and failed outcomes; family-specific partial route coverage. | More cross-collector contradictory/imported snapshot fixtures. |
 | Evidence integrity | Duplicate IDs and detailed-finding checks for dangling IDs, wrong collectors, wrong source kinds, wrong observed values, and missing or mismatched issue provenance. | More imported-snapshot/version migration fixtures and fuzz/property coverage. |
 
@@ -109,7 +109,8 @@ Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test -
 - [x] Add individual provenance records for structured collection issues and require them for `INSPECT001`.
 - [x] Expand service-manager state, resolver target, policy-routing, tunnel-interface, and non-systemd fixtures.
 - [x] Add an opt-in disposable namespace integration test with cleanup and an explicit skip path.
-- [ ] Expand missing/unreadable resolver file and multi-nameserver fixtures.
+- [x] Expand missing/unreadable resolver file, empty-file, multi-nameserver, search-domain/options, and deduplication fixtures.
+- [ ] Validate manager-specific resolver arrangements on live hosts/VMs.
 - [ ] Record an actual successful namespace integration run.
 - [ ] Live-test at least one additional systemd distribution.
 - [ ] Live-test at least one non-systemd distribution.
