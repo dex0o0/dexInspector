@@ -8,14 +8,15 @@ The implementation deliberately favors a small synchronous CLI over a daemon, de
 
 ## Components
 
-- **CLI:** parses inspection and route-explanation commands and selects text or JSON output.
+- **Library API:** exposes structured report models, `inspect`, and `explain_route` for any Rust frontend.
+- **CLI binary:** parses inspection and route-explanation commands and selects text or JSON output by calling the library.
 - **Discovery:** reads link metadata from sysfs, address/route/policy-rule data from iproute2 JSON output, resolver configuration from /etc/resolv.conf, and optional service state from read-only systemctl queries.
 - **Service detection:** reports known network-manager, routing-helper, and DNS-resolver unit states when systemd is present.
 - **DNS ownership:** records resolv.conf link metadata and emits an evidence-backed owner hint with an explicit confidence level.
 - **Model:** defines the versioned report structures shared by all output formats.
 - **Renderer:** prints a concise human-readable summary. JSON serialization uses the same model structures.
 
-The discovery layer invokes ip with std::process::Command and fixed arguments. It does not use a shell and does not accept arbitrary commands from the user. Route destinations are parsed as IP addresses before being passed to ip route get.
+The library's discovery layer invokes ip and systemctl with std::process::Command and fixed arguments. It does not use a shell and does not accept arbitrary commands from the user. Route destinations are parsed as IP addresses before being passed to ip route get. Terminal formatting and argument parsing remain in the CLI binary, so future GUI frontends can consume the same models without depending on terminal output.
 
 ## Data sources
 

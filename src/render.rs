@@ -1,4 +1,4 @@
-use crate::model::{
+use dex_inspector::model::{
     DiagnosticSeverity, DnsOwnership, NetworkServices, PolicyRule, Report, RouteLookup,
     RouteLookupStatus, SystemdUnitStatus,
 };
@@ -274,7 +274,7 @@ fn display_option<T: ToString>(value: Option<T>) -> String {
 #[cfg(test)]
 mod tests {
     use super::format_policy_rule;
-    use crate::model::PolicyRule;
+    use dex_inspector::model::PolicyRule;
 
     #[test]
     fn formats_policy_rule_with_lookup_selectors() {
