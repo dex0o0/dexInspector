@@ -13,6 +13,8 @@ DexInspector is being developed as a standalone project. It gathers a clear snap
 - Put default routes at the top of the route report.
 - Explain the kernel's selected route for an IPv4 or IPv6 destination using ip route get, including a structured unreachable result when the kernel reports no route.
 - Read nameserver, search-domain, and resolver-option entries from /etc/resolv.conf.
+- Inspect known network-manager and DNS-resolver systemd units without changing service state.
+- Report /etc/resolv.conf symlink evidence and a confidence-labelled resolver owner hint.
 - Print a human-readable report or a versioned JSON document.
 - Report unavailable tools and partial inspection failures instead of silently hiding them.
 
@@ -20,6 +22,7 @@ DexInspector is being developed as a standalone project. It gathers a clear snap
 
 - Linux with a mounted /sys filesystem.
 - iproute2 (the ip command) for address, route, and policy-rule inspection.
+- systemd/systemctl for optional service-state discovery; non-systemd systems remain supported with this section reported as unavailable.
 - Rust stable and Cargo to build from source.
 
 The interface inventory and resolver-file inspection use the standard library. If iproute2 is missing or a command fails, the report still includes the data that could be collected and adds a diagnostic.
@@ -44,6 +47,8 @@ The inspection report includes schema_version so other tools can consume it deli
 - routes: IPv4 and IPv6 routes, including destination, gateway, device, table, and metric when available.
 - policy_rules: IPv4 and IPv6 rule selectors and actions, ordered by family and priority.
 - dns: nameservers, search domains, resolver options, and the resolver-file source.
+- network_services: detected systemd network-manager and resolver service units with load/active/sub-state values.
+- dns_ownership: /etc/resolv.conf symlink metadata, resolved target, owner hint, confidence, and supporting evidence.
 - diagnostics: component-level warnings when a source is unavailable or incomplete.
 
 The route-explanation command also emits a schema-versioned JSON object when --json is supplied. The `status` field is `resolved` when the kernel returns a route or `unreachable` when it reports `Network is unreachable` or `No route to host`. In the latter case, `error` preserves the kernel message and route-detail fields are null. Other command failures remain application errors rather than being reported as unreachable routes.
@@ -55,6 +60,7 @@ The timestamp is Unix seconds in generated_at_unix. The schema is intended for p
 This project is strictly observational:
 
 - Uses ip address show, ip route show, ip rule show, and ip route get only.
+- Uses systemctl show only to read service properties; no start, stop, enable, disable, or reload actions are invoked.
 - No ip route add/del/replace or ip rule add/del/flush commands.
 - No writes under /etc, /sys, or /proc.
 - No firewall or NetworkManager changes.

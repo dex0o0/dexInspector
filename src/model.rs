@@ -7,6 +7,8 @@ pub struct Report {
     pub interfaces: Vec<NetworkInterface>,
     pub routes: Vec<Route>,
     pub policy_rules: Vec<PolicyRule>,
+    pub network_services: NetworkServices,
+    pub dns_ownership: DnsOwnership,
     pub dns: DnsConfig,
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -84,6 +86,32 @@ pub struct RouteLookup {
     pub table: Option<String>,
     pub route_type: Option<String>,
     pub uid: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SystemdUnitStatus {
+    pub unit: String,
+    pub load_state: Option<String>,
+    pub active_state: Option<String>,
+    pub sub_state: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NetworkServices {
+    pub service_manager: String,
+    pub network_managers: Vec<SystemdUnitStatus>,
+    pub resolver_services: Vec<SystemdUnitStatus>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DnsOwnership {
+    pub resolver_file: String,
+    pub is_symlink: bool,
+    pub symlink_target: Option<String>,
+    pub resolved_target: Option<String>,
+    pub owner_hint: Option<String>,
+    pub confidence: String,
+    pub evidence: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

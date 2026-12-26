@@ -27,8 +27,8 @@ DexInspector is a read-only Linux network inspection tool. The roadmap prioritiz
 
 **Status: In progress**
 
-- [ ] Detect whether systemd is available before querying service state.
-- [ ] Inspect known network-management units without changing them:
+- [x] Detect whether systemd is available before querying service state.
+- [x] Inspect known network-management units without changing them:
   - NetworkManager
   - systemd-networkd
   - ConnMan
@@ -36,18 +36,18 @@ DexInspector is a read-only Linux network inspection tool. The roadmap prioritiz
   - netctl
   - wicked
   - InterMux watcher unit, when installed
-- [ ] Inspect common resolver services:
+- [x] Inspect common resolver services:
   - systemd-resolved
   - dnsmasq
   - unbound
   - BIND/named
   - Knot Resolver
   - dnscrypt-proxy and Stubby
-- [ ] Record unit load, active, and sub-state values; report inspection failures as diagnostics.
-- [ ] Inspect whether `/etc/resolv.conf` is a symlink, preserve its link target, and record its resolved target when available.
-- [ ] Identify known resolver targets (systemd-resolved, NetworkManager, ConnMan, resolvconf/openresolv) using explicit path evidence.
-- [ ] Use a loopback stub nameserver only as a lower-confidence hint; do not infer exact ownership from an active service alone.
-- [ ] Expose the results in both human-readable and JSON reports.
+- [x] Record unit load, active, and sub-state values; report inspection failures as diagnostics.
+- [x] Inspect whether `/etc/resolv.conf` is a symlink, preserve its link target, and record its resolved target when available.
+- [x] Identify known resolver targets (systemd-resolved, NetworkManager, ConnMan, resolvconf/openresolv) using explicit path evidence.
+- [x] Use a loopback stub nameserver only as a lower-confidence hint; do not infer exact ownership from an active service alone.
+- [x] Expose the results in both human-readable and JSON reports.
 - [ ] Add fixture-based tests for recognized paths, unknown paths, regular files, missing units, and unavailable systemd.
 
 **Exit criteria:** manager/service status and resolver-file evidence are visible in text and JSON; uncertain ownership remains explicitly unknown; CI passes; validate the report on Arch Linux.

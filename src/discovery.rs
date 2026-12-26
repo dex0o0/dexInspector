@@ -1,6 +1,6 @@
 use crate::model::{
-    Diagnostic, DiagnosticSeverity, DnsConfig, InterfaceAddress, NetworkInterface, PolicyRule,
-    Report, Route, RouteLookup, RouteLookupStatus,
+    Diagnostic, DiagnosticSeverity, DnsConfig, DnsOwnership, InterfaceAddress, NetworkInterface,
+    NetworkServices, PolicyRule, Report, Route, RouteLookup, RouteLookupStatus, SystemdUnitStatus,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -12,6 +12,27 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const SYSFS_NET: &str = "/sys/class/net";
 const RESOLV_CONF: &str = "/etc/resolv.conf";
+const SYSTEMD_RUNTIME_DIR: &str = "/run/systemd/system";
+
+const NETWORK_MANAGER_UNITS: &[&str] = &[
+    "NetworkManager.service",
+    "systemd-networkd.service",
+    "connman.service",
+    "dhcpcd.service",
+    "netctl.service",
+    "wicked.service",
+    "intermux-watch.service",
+];
+
+const RESOLVER_SERVICE_UNITS: &[&str] = &[
+    "systemd-resolved.service",
+    "dnsmasq.service",
+    "unbound.service",
+    "named.service",
+    "knot-resolver.service",
+    "dnscrypt-proxy.service",
+    "stubby.service",
+];
 
 pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
     let mut diagnostics = Vec::new();
@@ -53,6 +74,8 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
         }
     }
 
+    let network_services = discover_network_services(&mut diagnostics);
+
     let dns = match discover_dns(&mut diagnostics) {
         Some(config) => config,
         None => DnsConfig {
@@ -62,6 +85,7 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
             options: Vec::new(),
         },
     };
+    let dns_ownership = discover_dns_ownership(&dns);
 
     if let Some(name) = interface_filter {
         if !interfaces.iter().any(|interface| interface.name == name) {
@@ -91,6 +115,8 @@ pub fn inspect(interface_filter: Option<&str>) -> Result<Report, String> {
         interfaces,
         routes,
         policy_rules,
+        network_services,
+        dns_ownership,
         dns,
         diagnostics,
     })
@@ -481,6 +507,170 @@ fn discover_dns(diagnostics: &mut Vec<Diagnostic>) -> Option<DnsConfig> {
     Some(config)
 }
 
+fn discover_network_services(diagnostics: &mut Vec<Diagnostic>) -> NetworkServices {
+    if !Path::new(SYSTEMD_RUNTIME_DIR).exists() {
+        return NetworkServices {
+            service_manager: "not_detected".into(),
+            network_managers: Vec::new(),
+            resolver_services: Vec::new(),
+        };
+    }
+
+    let network_managers = discover_service_group(
+        NETWORK_MANAGER_UNITS,
+        diagnostics,
+        "network_managers",
+    );
+    let resolver_services = discover_service_group(
+        RESOLVER_SERVICE_UNITS,
+        diagnostics,
+        "resolver_services",
+    );
+
+    NetworkServices {
+        service_manager: "systemd".into(),
+        network_managers,
+        resolver_services,
+    }
+}
+
+fn discover_service_group(
+    units: &[&str],
+    diagnostics: &mut Vec<Diagnostic>,
+    component: &str,
+) -> Vec<SystemdUnitStatus> {
+    let mut services = Vec::new();
+
+    for unit in units {
+        match run_command(
+            "systemctl",
+            &[
+                "show",
+                "--no-pager",
+                "--property=LoadState,ActiveState,SubState",
+                unit,
+            ],
+        ) {
+            Ok(output) => {
+                if let Some(status) = parse_systemd_service_status(&output, unit) {
+                    services.push(status);
+                }
+            }
+            Err(error) => {
+                diagnostics.push(warning(component, error));
+                break;
+            }
+        }
+    }
+
+    services
+}
+
+fn parse_systemd_service_status(input: &str, unit: &str) -> Option<SystemdUnitStatus> {
+    let properties: BTreeMap<&str, &str> = input
+        .lines()
+        .filter_map(|line| line.trim().split_once('='))
+        .collect();
+
+    if properties.is_empty() || properties.get("LoadState") == Some(&"not-found") {
+        return None;
+    }
+
+    Some(SystemdUnitStatus {
+        unit: unit.to_owned(),
+        load_state: properties.get("LoadState").map(|value| (*value).to_owned()),
+        active_state: properties.get("ActiveState").map(|value| (*value).to_owned()),
+        sub_state: properties.get("SubState").map(|value| (*value).to_owned()),
+    })
+}
+
+fn discover_dns_ownership(dns: &DnsConfig) -> DnsOwnership {
+    let resolver_path = Path::new(RESOLV_CONF);
+    let symlink_target = fs::read_link(resolver_path).ok();
+    let absolute_link_target = symlink_target.as_ref().map(|target| {
+        if target.is_absolute() {
+            target.clone()
+        } else {
+            resolver_path
+                .parent()
+                .unwrap_or_else(|| Path::new("/"))
+                .join(target)
+        }
+    });
+    let resolved_target = symlink_target
+        .as_ref()
+        .and_then(|_| fs::canonicalize(resolver_path).ok());
+
+    let detection_target = resolved_target
+        .as_deref()
+        .or(absolute_link_target.as_deref());
+    let (owner_hint, confidence, evidence) =
+        infer_dns_owner(detection_target, &dns.nameservers);
+
+    DnsOwnership {
+        resolver_file: RESOLV_CONF.to_owned(),
+        is_symlink: symlink_target.is_some(),
+        symlink_target: symlink_target.map(|target| target.display().to_string()),
+        resolved_target: resolved_target.map(|target| target.display().to_string()),
+        owner_hint,
+        confidence,
+        evidence,
+    }
+}
+
+fn infer_dns_owner(
+    symlink_target: Option<&Path>,
+    nameservers: &[String],
+) -> (Option<String>, String, String) {
+    if let Some(target) = symlink_target {
+        if let Some(owner) = resolver_owner_for_target(target) {
+            return (
+                Some(owner.to_owned()),
+                "high".into(),
+                format!("resolv.conf symlink target matches a known {owner} resolver file"),
+            );
+        }
+    }
+
+    if nameservers
+        .iter()
+        .any(|server| server == "127.0.0.53" || server == "127.0.0.54")
+    {
+        return (
+            Some("systemd-resolved".into()),
+            "medium".into(),
+            "resolv.conf contains a systemd-resolved loopback stub nameserver".into(),
+        );
+    }
+
+    (
+        None,
+        "unknown".into(),
+        "no recognized resolver symlink target or systemd-resolved stub address was found".into(),
+    )
+}
+
+fn resolver_owner_for_target(target: &Path) -> Option<&'static str> {
+    if target.ends_with("systemd/resolve/stub-resolv.conf")
+        || target.ends_with("systemd/resolve/resolv.conf")
+        || target.ends_with("systemd/resolv.conf")
+    {
+        Some("systemd-resolved")
+    } else if target.ends_with("NetworkManager/resolv.conf")
+        || target.ends_with("NetworkManager/no-stub-resolv.conf")
+    {
+        Some("NetworkManager")
+    } else if target.ends_with("connman/resolv.conf") {
+        Some("ConnMan")
+    } else if target.ends_with("resolvconf/resolv.conf")
+        || target.ends_with("openresolv/resolv.conf")
+    {
+        Some("resolvconf/openresolv")
+    } else {
+        None
+    }
+}
+
 fn dns_source_path() -> String {
     let path = PathBuf::from(RESOLV_CONF);
     match fs::read_link(&path) {
@@ -507,6 +697,8 @@ fn warning(component: impl Into<String>, message: impl Into<String>) -> Diagnost
 mod tests {
     use super::{
         parse_ip_addresses, parse_policy_rules, parse_route_lookup, parse_routes, sort_routes,
+        infer_dns_owner, parse_ip_addresses, parse_policy_rules, parse_route_lookup,
+        parse_routes, parse_systemd_service_status, resolver_owner_for_target, sort_routes,
         unreachable_route_error, unreachable_route_lookup, RouteLookupStatus,
     };
     use crate::model::Route;
@@ -622,6 +814,93 @@ mod tests {
         assert_eq!(json["queried_destination"], "2001:4860:4860::8888");
         assert!(json["device"].is_null());
         assert!(json["gateway"].is_null());
+    }
+
+
+    #[test]
+    fn parses_loaded_systemd_service_properties() {
+        let input = "LoadState=loaded\nActiveState=active\nSubState=running\n";
+        let parsed = parse_systemd_service_status(input, "NetworkManager.service").unwrap();
+
+        assert_eq!(parsed.unit, "NetworkManager.service");
+        assert_eq!(parsed.load_state.as_deref(), Some("loaded"));
+        assert_eq!(parsed.active_state.as_deref(), Some("active"));
+        assert_eq!(parsed.sub_state.as_deref(), Some("running"));
+    }
+
+    #[test]
+    fn skips_systemd_units_that_are_not_installed() {
+        let input = "LoadState=not-found\nActiveState=inactive\nSubState=dead\n";
+        assert!(parse_systemd_service_status(input, "not-installed.service").is_none());
+    }
+
+    #[test]
+    fn recognizes_systemd_resolved_symlink_targets() {
+        assert_eq!(
+            resolver_owner_for_target(Path::new("/run/systemd/resolve/stub-resolv.conf")),
+            Some("systemd-resolved")
+        );
+        assert_eq!(
+            resolver_owner_for_target(Path::new("/run/systemd/resolve/resolv.conf")),
+            Some("systemd-resolved")
+        );
+        assert_eq!(
+            resolver_owner_for_target(Path::new("/usr/lib/systemd/resolv.conf")),
+            Some("systemd-resolved")
+        );
+    }
+
+    #[test]
+    fn recognizes_networkmanager_and_connman_resolver_targets() {
+        assert_eq!(
+            resolver_owner_for_target(Path::new("/run/NetworkManager/resolv.conf")),
+            Some("NetworkManager")
+        );
+        assert_eq!(
+            resolver_owner_for_target(Path::new("/run/connman/resolv.conf")),
+            Some("ConnMan")
+        );
+    }
+
+    #[test]
+    fn recognizes_resolvconf_targets_and_leaves_unknown_targets_unclassified() {
+        assert_eq!(
+            resolver_owner_for_target(Path::new("/run/resolvconf/resolv.conf")),
+            Some("resolvconf/openresolv")
+        );
+        assert_eq!(
+            resolver_owner_for_target(Path::new("/etc/custom/dns.conf")),
+            None
+        );
+    }
+
+    #[test]
+    fn uses_loopback_stub_only_as_medium_confidence_evidence() {
+        let nameservers = vec!["127.0.0.53".to_owned()];
+        let (owner, confidence, evidence) = infer_dns_owner(None, &nameservers);
+
+        assert_eq!(owner.as_deref(), Some("systemd-resolved"));
+        assert_eq!(confidence, "medium");
+        assert!(evidence.contains("loopback stub"));
+    }
+
+    #[test]
+    fn does_not_infer_dns_owner_from_a_regular_file_or_running_service() {
+        let nameservers = vec!["192.0.2.53".to_owned()];
+        let (owner, confidence, _) = infer_dns_owner(None, &nameservers);
+
+        assert_eq!(owner, None);
+        assert_eq!(confidence, "unknown");
+    }
+
+    #[test]
+    fn prefers_explicit_symlink_evidence_over_stub_inference() {
+        let target = Path::new("/run/NetworkManager/resolv.conf");
+        let nameservers = vec!["127.0.0.53".to_owned()];
+        let (owner, confidence, _) = infer_dns_owner(Some(target), &nameservers);
+
+        assert_eq!(owner.as_deref(), Some("NetworkManager"));
+        assert_eq!(confidence, "high");
     }
 
     #[test]
