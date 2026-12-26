@@ -1,11 +1,12 @@
 use dex_inspector::{
     api::{
         CancellationToken, CollectorId, InspectionError, InspectionEvent, InspectionRequest,
-        InspectionResult, RequestValidationError,
+        InspectionResult, RequestValidationError, RouteQuery, RouteQueryResult,
+        RouteQueryValidationError, Snapshot,
     },
-    diagnose, explain_route, inspect,
+    compare_snapshots, diagnose, diagnose_snapshot, explain_route, explain_route_query, inspect,
     model::{Finding, Report, RouteLookup},
-    Inspector,
+    Inspector, SnapshotComparison, SnapshotComparisonError,
 };
 use std::net::IpAddr;
 
@@ -34,4 +35,16 @@ fn exposes_interactive_inspection_engine() {
     let _: fn() -> Result<Inspector, InspectionError> = Inspector::linux;
     let _: fn(&Inspector, InspectionRequest) -> Result<InspectionResult, InspectionError> =
         Inspector::run;
+}
+
+#[test]
+fn exposes_core_c_route_query_and_offline_snapshot_apis() {
+    let _: fn(RouteQuery) -> Result<RouteQueryResult, String> = explain_route_query;
+    let _: fn(&Snapshot) -> Result<Vec<Finding>, dex_inspector::api::SnapshotValidationError> =
+        diagnose_snapshot;
+    let _: fn(&Snapshot, &Snapshot) -> Result<SnapshotComparison, SnapshotComparisonError> =
+        compare_snapshots;
+
+    let query = RouteQuery::new("8.8.8.8".parse().unwrap());
+    let _: Result<(), RouteQueryValidationError> = query.validate();
 }
