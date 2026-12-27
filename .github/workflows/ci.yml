@@ -111,10 +111,13 @@ jobs:
             sudo cp -a /etc/resolv.conf "$backup"
 
             cleanup() {
+              local cleanup_status=$?
+              trap - EXIT
+              set +e
+              # Restore hosts before further sudo calls so hostname lookup remains available.
+              sudo cp -a "$hosts_backup" /etc/hosts
               sudo rm -f /etc/resolv.conf
               sudo mv "$backup" /etc/resolv.conf
-              sudo rm -f /etc/hosts
-              sudo mv "$hosts_backup" /etc/hosts
               case "$profile" in
                 networkmanager)
                   sudo systemctl stop NetworkManager.service || true
@@ -132,6 +135,7 @@ jobs:
                   sudo rm -rf /run/resolvconf
                   ;;
               esac
+              exit "$cleanup_status"
             }
             trap cleanup EXIT
 
@@ -162,24 +166,34 @@ jobs:
                 sudo install -d /etc/connman
                 printf '[General]\nNetworkInterfaceBlacklist=%s,lo\nResolvConf=/run/connman/resolv.conf\n' "$runner_interfaces" | sudo tee /etc/connman/main.conf >/dev/null
                 sudo apt-get install --yes connman
-                sudo systemctl --no-block restart connman.service
-                for attempt in {1..30}; do
-                  sudo systemctl is-active --quiet connman.service && break
-                  sleep 1
-                done
+                if ! sudo systemctl restart connman.service; then
+                  echo "ConnMan failed to restart." >&2
+                  sudo systemctl status connman.service --no-pager || true
+                  sudo journalctl -u connman.service --no-pager -n 80 || true
+                  exit 1
+                fi
                 if ! sudo systemctl is-active --quiet connman.service; then
+                  echo "ConnMan is not active after restart." >&2
                   sudo systemctl status connman.service --no-pager || true
                   sudo journalctl -u connman.service --no-pager -n 80 || true
                   exit 1
                 fi
                 service_id=""
+                services_output=""
                 for attempt in {1..30}; do
-                  service_id="$(timeout 10s sudo connmanctl services | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
-                  [[ -n "$service_id" ]] && break
+                  if services_output="$(timeout 5s sudo connmanctl services 2>&1)"; then
+                    service_id="$(printf '%s\n' "$services_output" | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
+                    [[ -n "$service_id" ]] && break
+                  else
+                    echo "ConnMan services query attempt $attempt failed: $services_output" >&2
+                  fi
                   sleep 1
                 done
                 if [[ -z "$service_id" ]]; then
+                  echo "ConnMan did not expose an ethernet service after 30 attempts." >&2
+                  sudo connmanctl technologies || true
                   sudo connmanctl services || true
+                  sudo systemctl status connman.service --no-pager || true
                   sudo journalctl -u connman.service --no-pager -n 80 || true
                   exit 1
                 fi
