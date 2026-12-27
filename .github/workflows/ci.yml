@@ -103,7 +103,13 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install manager package
+      - name: Install stable Rust and prefetch dependencies
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Prefetch locked Rust dependencies
+        run: cargo fetch --locked
+
+      - name: Prepare an isolated resolver-manager profile
         shell: bash
         env:
           PROFILE: ${{ matrix.profile }}
@@ -113,63 +119,127 @@ jobs:
           sudo apt-get install --yes iproute2
           case "$PROFILE" in
             networkmanager)
-              sudo install -d /etc/NetworkManager/conf.d
-              printf '[main]\ndns=default\nrc-manager=unmanaged\n\n[keyfile]\nunmanaged-devices=*\n' | sudo tee /etc/NetworkManager/conf.d/99-dexinspector-ci.conf >/dev/null
+              sudo ip netns add dexinspector-nm
+              sudo ip -n dexinspector-nm link set lo up
+              sudo ip -n dexinspector-nm link add dexnm0 type veth peer name dexnm-peer0
+              sudo ip -n dexinspector-nm link set dexnm0 up
+              sudo ip -n dexinspector-nm link set dexnm-peer0 up
+              sudo install -d /etc/NetworkManager/conf.d /etc/systemd/system/NetworkManager.service.d /run/systemd/system
+              printf '[Service]\nNetworkNamespacePath=/run/netns/dexinspector-nm\n' | sudo tee /etc/systemd/system/NetworkManager.service.d/10-dexinspector-netns.conf >/dev/null
+              printf '[main]\ndns=default\nrc-manager=unmanaged\n' | sudo tee /etc/NetworkManager/conf.d/99-dexinspector-ci.conf >/dev/null
+              sudo ln -s /dev/null /run/systemd/system/NetworkManager.service
+              sudo systemctl daemon-reload
               sudo apt-get install --yes network-manager
-              sudo systemctl restart NetworkManager.service
+              sudo rm -f /run/systemd/system/NetworkManager.service
+              sudo systemctl daemon-reload
+              sudo systemctl start NetworkManager.service
               sudo systemctl is-active --quiet NetworkManager.service
-              for attempt in {1..20}; do
-                [[ -f /run/NetworkManager/resolv.conf ]] && break
+              sudo ip netns exec dexinspector-nm nmcli connection add type ethernet ifname dexnm0 con-name dexinspector-ci ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv4.dns 192.0.2.53 ipv4.never-default yes ipv6.method disabled
+              sudo ip netns exec dexinspector-nm nmcli --wait 20 connection up dexinspector-ci
+              for attempt in {1..30}; do
+                [[ -s /run/NetworkManager/resolv.conf ]] && break
                 sleep 1
               done
-              sudo test -f /run/NetworkManager/resolv.conf
-              sudo ln -sfn /run/NetworkManager/resolv.conf /etc/resolv.conf
+              if [[ ! -s /run/NetworkManager/resolv.conf ]]; then
+                sudo systemctl status NetworkManager.service --no-pager || true
+                sudo journalctl -u NetworkManager.service --no-pager -n 80 || true
+                sudo ip netns exec dexinspector-nm nmcli device status || true
+                exit 1
+              fi
+              rg --quiet '^nameserver 192\.0\.2\.53$' /run/NetworkManager/resolv.conf
               ;;
             connman)
-              mapfile -t runner_interfaces < <(ip -o link show | sed -E 's/^[0-9]+: ([^:@]+).*/\1/' | sed '/^lo$/d')
-              interfaces="$(IFS=,; printf '%s' "${runner_interfaces[*]}")"
-              [[ -n "$interfaces" ]] || interfaces='*'
-              sudo install -d /etc/connman
-              printf '[General]\nNetworkInterfaceBlacklist=%s\nResolvConf=/run/connman/resolv.conf\n' "$interfaces" | sudo tee /etc/connman/main.conf >/dev/null
+              sudo ip netns add dexinspector-connman
+              sudo ip -n dexinspector-connman link set lo up
+              sudo ip -n dexinspector-connman link add dexcm0 type veth peer name dexcm-peer0
+              sudo ip -n dexinspector-connman link set dexcm0 up
+              sudo ip -n dexinspector-connman link set dexcm-peer0 up
+              sudo install -d /etc/connman /etc/systemd/system/connman.service.d /run/systemd/system /run/connman
+              printf '[Service]\nNetworkNamespacePath=/run/netns/dexinspector-connman\n' | sudo tee /etc/systemd/system/connman.service.d/10-dexinspector-netns.conf >/dev/null
+              printf '[General]\nNetworkInterfaceBlacklist=lo\nResolvConf=/run/connman/resolv.conf\n' | sudo tee /etc/connman/main.conf >/dev/null
+              sudo ln -s /dev/null /run/systemd/system/connman.service
+              sudo systemctl daemon-reload
               sudo apt-get install --yes connman
-              sudo systemctl restart connman.service
+              sudo rm -f /run/systemd/system/connman.service
+              sudo systemctl daemon-reload
+              sudo systemctl start connman.service
               sudo systemctl is-active --quiet connman.service
-              for attempt in {1..20}; do
-                [[ -f /run/connman/resolv.conf ]] && break
+              service_id=""
+              for attempt in {1..30}; do
+                service_id="$(sudo ip netns exec dexinspector-connman connmanctl services | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
+                [[ -n "$service_id" ]] && break
                 sleep 1
               done
-              sudo test -f /run/connman/resolv.conf
-              sudo ln -sfn /run/connman/resolv.conf /etc/resolv.conf
+              if [[ -z "$service_id" ]]; then
+                sudo ip netns exec dexinspector-connman connmanctl services || true
+                sudo journalctl -u connman.service --no-pager -n 80 || true
+                exit 1
+              fi
+              sudo ip netns exec dexinspector-connman connmanctl config "$service_id" --ipv4 manual 192.0.2.10 255.255.255.0 192.0.2.1
+              sudo ip netns exec dexinspector-connman connmanctl config "$service_id" --nameservers 192.0.2.53
+              sudo ip netns exec dexinspector-connman connmanctl connect "$service_id"
+              for attempt in {1..30}; do
+                [[ -s /run/connman/resolv.conf ]] && break
+                sleep 1
+              done
+              if [[ ! -s /run/connman/resolv.conf ]]; then
+                sudo systemctl status connman.service --no-pager || true
+                sudo journalctl -u connman.service --no-pager -n 80 || true
+                sudo ip netns exec dexinspector-connman connmanctl services || true
+                exit 1
+              fi
+              rg --quiet '^nameserver 192\.0\.2\.53$' /run/connman/resolv.conf
               ;;
             openresolv)
-              sudo apt-get install --yes openresolv
+              sudo apt-get install --yes make xz-utils
+              archive=openresolv-3.17.4.tar.xz
+              curl --fail --location --silent --show-error "https://github.com/NetworkConfiguration/openresolv/releases/download/v3.17.4/$archive" --output "$RUNNER_TEMP/$archive"
+              printf '%s  %s\n' '901d83a15520b80e117aeca8cb6f5b70ceb205ba050a638d45cebcf304df729b' "$RUNNER_TEMP/$archive" | sha256sum --check
+              mkdir "$RUNNER_TEMP/openresolv-src"
+              tar -xJf "$RUNNER_TEMP/$archive" --strip-components=1 -C "$RUNNER_TEMP/openresolv-src"
+              sudo make -C "$RUNNER_TEMP/openresolv-src" SBINDIR=/usr/sbin SYSCONFDIR=/etc LIBEXECDIR=/usr/libexec/resolvconf VARDIR=/run/resolvconf/state MANDIR=/usr/share/man install
               printf 'resolv_conf=/run/resolvconf/resolv.conf\n' | sudo tee /etc/resolvconf.conf >/dev/null
               sudo install -d /run/resolvconf
-              printf 'nameserver 192.0.2.53\nsearch ci.invalid\n' | sudo resolvconf -a dexinspector-ci.inet
-              sudo resolvconf -u
+              sudo /usr/sbin/resolvconf -I
+              printf 'nameserver 192.0.2.53\nsearch ci.invalid\n' | sudo /usr/sbin/resolvconf -a dexinspector-ci.inet
+              sudo /usr/sbin/resolvconf -u
               sudo test -s /run/resolvconf/resolv.conf
-              sudo ln -sfn /run/resolvconf/resolv.conf /etc/resolv.conf
+              rg --quiet '^nameserver 192\.0\.2\.53$' /run/resolvconf/resolv.conf
               ;;
             *)
               echo "unsupported resolver profile: $PROFILE" >&2
               exit 2
               ;;
           esac
-          readlink -f /etc/resolv.conf
-
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+          echo "Resolver source prepared for profile $PROFILE"
 
       - name: Validate manager state and resolver provenance
+        shell: bash
         env:
+          PROFILE: ${{ matrix.profile }}
           DEX_INSPECTOR_LIVE_VALIDATION: "1"
           DEX_INSPECTOR_EXPECT_SERVICE_MANAGER: "systemd"
           DEX_INSPECTOR_EXPECT_INIT_SYSTEM: "systemd"
           DEX_INSPECTOR_EXPECT_DNS_OWNER: ${{ matrix.profile == 'networkmanager' && 'NetworkManager' || matrix.profile == 'connman' && 'ConnMan' || 'resolvconf/openresolv' }}
           DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT: ${{ matrix.profile == 'networkmanager' && 'NetworkManager.service' || matrix.profile == 'connman' && 'connman.service' || '' }}
           DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE: "active"
-        run: cargo test --test platform_live -- --nocapture
-
+        run: |
+          set -euo pipefail
+          case "$PROFILE" in
+            networkmanager) resolver_file=/run/NetworkManager/resolv.conf ;;
+            connman) resolver_file=/run/connman/resolv.conf ;;
+            openresolv) resolver_file=/run/resolvconf/resolv.conf ;;
+          esac
+          backup="$RUNNER_TEMP/dexinspector-resolv.conf.original"
+          sudo cp -a /etc/resolv.conf "$backup"
+          restore_resolver() {
+            sudo rm -f /etc/resolv.conf
+            sudo mv "$backup" /etc/resolv.conf
+          }
+          trap restore_resolver EXIT
+          sudo ln -sfn "$resolver_file" /etc/resolv.conf
+          sudo test -s /etc/resolv.conf
+          cargo test --locked --offline --test platform_live -- --nocapture
   openrc-live-vm:
     name: Live platform smoke (Alpine OpenRC VM)
     runs-on: ubuntu-24.04
@@ -191,8 +261,13 @@ jobs:
       - name: Build the musl test binary
         run: |
           cargo test --target x86_64-unknown-linux-musl --test platform_live --no-run
-          test_binary="$(find target/x86_64-unknown-linux-musl/debug/deps -maxdepth 1 -type f -name 'platform_live-*' -executable | head -n 1)"
-          test -n "$test_binary"
+          test_binary="$(find target/x86_64-unknown-linux-musl/debug -type f -name 'platform_live-*' -executable -print -quit)"
+          if [[ -z "$test_binary" ]]; then
+            echo 'platform_live test executable was not found in the musl target directory' >&2
+            find target/x86_64-unknown-linux-musl/debug -type f -maxdepth 6 -print >&2
+            exit 1
+          fi
+          file "$test_binary"
           install -m 0755 "$test_binary" "$RUNNER_TEMP/platform_live"
 
       - name: Provision an Alpine 3.22 OpenRC guest
