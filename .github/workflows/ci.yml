@@ -146,7 +146,7 @@ jobs:
                 sudo ip netns exec dexinspector-nm nmcli device status || true
                 exit 1
               fi
-              rg --quiet '^nameserver 192\.0\.2\.53$' /run/NetworkManager/resolv.conf
+              python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' /run/NetworkManager/resolv.conf
               ;;
             connman)
               sudo ip netns add dexinspector-connman
@@ -188,7 +188,7 @@ jobs:
                 sudo ip netns exec dexinspector-connman connmanctl services || true
                 exit 1
               fi
-              rg --quiet '^nameserver 192\.0\.2\.53$' /run/connman/resolv.conf
+              python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' /run/connman/resolv.conf
               ;;
             openresolv)
               sudo apt-get install --yes make xz-utils
@@ -204,7 +204,7 @@ jobs:
               printf 'nameserver 192.0.2.53\nsearch ci.invalid\n' | sudo /usr/sbin/resolvconf -a dexinspector-ci.inet
               sudo /usr/sbin/resolvconf -u
               sudo test -s /run/resolvconf/resolv.conf
-              rg --quiet '^nameserver 192\.0\.2\.53$' /run/resolvconf/resolv.conf
+              python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' /run/resolvconf/resolv.conf
               ;;
             *)
               echo "unsupported resolver profile: $PROFILE" >&2
