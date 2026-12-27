@@ -1,5 +1,4 @@
 mod cli;
-mod render;
 
 use dex_inspector::{diagnose, explain_route, inspect};
 use std::process;
@@ -33,7 +32,7 @@ fn run() -> Result<i32, String> {
                     .map_err(|error| format!("could not serialize report: {error}"))?;
                 println!("{output}");
             } else {
-                render::print_report(&report);
+                cli::render::print_report(&report);
             }
         }
         cli::CliCommand::Diagnose { json } => {
@@ -44,7 +43,7 @@ fn run() -> Result<i32, String> {
                     .map_err(|error| format!("could not serialize findings: {error}"))?;
                 println!("{output}");
             } else {
-                render::print_findings(&findings);
+                cli::render::print_findings(&findings);
             }
         }
         cli::CliCommand::RouteExplain { destination, json } => {
@@ -54,7 +53,7 @@ fn run() -> Result<i32, String> {
                     .map_err(|error| format!("could not serialize route result: {error}"))?;
                 println!("{output}");
             } else {
-                render::print_route_explanation(&result);
+                cli::render::print_route_explanation(&result);
             }
         }
     }
