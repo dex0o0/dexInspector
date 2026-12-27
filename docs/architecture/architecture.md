@@ -30,6 +30,20 @@ The existing `inspect`, `explain_route`, and `diagnose` functions remain compati
 
 The platform adapter maps a closed `PlatformCommand` enum to fixed executable/argument combinations. It does not use a shell and does not accept arbitrary commands from callers. Route destinations are typed as `IpAddr` before a lookup request is formed. The adapter reads stdout and stderr concurrently, caps captured output, polls child completion, and kills the child on timeout or cancellation. Filesystem and command operations are behind the internal `Platform` trait so collector tests can use fixtures without reading or changing the host.
 
+## Source layout and tests
+
+The root Rust crate is organized by responsibility rather than keeping unrelated implementation and test code in large flat files:
+
+- `src/api/` contains the stable public contracts, grouped into request, collection, snapshot, event, cancellation, and error modules.
+- `src/collectors/` contains one module per collector plus shared support and parser helpers.
+- `src/analysis/` contains snapshot comparison and legacy/detailed diagnostics.
+- `src/engine/` contains inspection orchestration.
+- `src/platform/` separates the platform contract, Linux filesystem integration, and bounded process execution.
+- `src/cli/` groups argument parsing and terminal rendering. The CLI remains private to the binary.
+- `gui/src/app/` separates GTK application state, actions, widgets, and report views.
+
+Unit-test bodies are kept under `tests/unit/` and included by their owning source modules with explicit `#[path]` declarations. This keeps tests close to the module's visibility boundary while removing hundreds of test lines from production files. The existing top-level integration tests, such as `tests/public_api.rs`, `tests/platform_live.rs`, and `tests/netns.rs`, remain independent integration-test targets.
+
 ## Package boundaries
 
 The repository intentionally keeps the desktop frontend outside the root package:
