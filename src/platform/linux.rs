@@ -69,7 +69,7 @@ impl Platform for LinuxPlatform {
             .unwrap_or_default()
     }
 }
-pub(super) fn io_error(operation: &'static str, path: &str, error: io::Error) -> PlatformError {
+fn io_error(operation: &'static str, path: &str, error: io::Error) -> PlatformError {
     PlatformError::Io {
         operation,
         path: path.to_owned(),

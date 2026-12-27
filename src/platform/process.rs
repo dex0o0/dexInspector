@@ -17,7 +17,7 @@ pub(super) fn read_limited<R: Read + Send + 'static>(
     })
 }
 
-pub(super) fn join_reader(
+fn join_reader(
     reader: JoinHandle<io::Result<Vec<u8>>>,
     program: &str,
 ) -> Result<Vec<u8>, PlatformError> {

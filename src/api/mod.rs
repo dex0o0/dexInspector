@@ -25,11 +25,6 @@ pub use snapshot::{
     RunId, Snapshot, SnapshotMetadata, SnapshotScope, SnapshotValidationError,
 };
 
-// Retain access to these helpers for the original colocated unit tests while
-// keeping them outside the public API.
-pub(super) use request::valid_interface_name;
-pub(super) use snapshot::is_valid_interface_filter;
-
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 pub const REPORT_SCHEMA_VERSION: u32 = 1;
 

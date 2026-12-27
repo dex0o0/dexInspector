@@ -1,4 +1,8 @@
-use super::{MAX_COMMAND_OUTPUT_BYTES, MAX_COLLECTOR_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS, MIN_COMMAND_OUTPUT_BYTES, MIN_TIMEOUT_MS};
+use super::{
+    DEFAULT_COLLECTOR_TIMEOUT_MS, DEFAULT_COMMAND_TIMEOUT_MS, DEFAULT_MAX_COMMAND_OUTPUT_BYTES,
+    MAX_COMMAND_OUTPUT_BYTES, MAX_COLLECTOR_TIMEOUT_MS, MAX_COMMAND_TIMEOUT_MS,
+    MIN_COMMAND_OUTPUT_BYTES, MIN_TIMEOUT_MS,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -100,7 +104,7 @@ impl InspectionRequest {
         if self
             .interface_filter
             .as_deref()
-            .is_some_and(|name| !is_valid_interface_filter(name))
+            .is_some_and(|name| !valid_interface_name(name))
         {
             return Err(RequestValidationError::InvalidInterfaceFilter);
         }

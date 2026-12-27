@@ -329,9 +329,8 @@ pub(crate) struct LinuxPlatform;
 
 mod linux;
 mod process;
+use process::{read_limited, run_bounded_command};
 
-pub(super) use linux::io_error;
-pub(super) use process::{join_reader, read_limited, run_bounded_command};
 
 #[cfg(test)]
 #[path = "../../tests/unit/platform.rs"]
