@@ -8,9 +8,7 @@
 
 pub mod api;
 mod collectors;
-mod comparison;
-mod detailed_diagnostics;
-mod diagnostics;
+mod analysis;
 mod discovery;
 mod engine;
 mod platform;
@@ -18,16 +16,13 @@ mod platform;
 /// Public data models returned by the inspection and diagnostics APIs.
 pub mod model;
 
-pub use comparison::{
-    compare_snapshots, SnapshotChange, SnapshotChangeKind, SnapshotComparison,
-    SnapshotComparisonError, SnapshotComparisonOmission, SnapshotComparisonOmissionReason,
-    SnapshotEntity, SNAPSHOT_COMPARISON_SCHEMA_VERSION,
+pub use analysis::{
+    compare_snapshots, diagnose, diagnose_snapshot, diagnose_snapshot_detailed, DetailedFinding,
+    DetailedFindingValidationError, FindingCategory, FindingConfidence, FindingEvidenceRef,
+    SnapshotChange, SnapshotChangeKind, SnapshotComparison, SnapshotComparisonError,
+    SnapshotComparisonOmission, SnapshotComparisonOmissionReason, SnapshotEntity,
+    SNAPSHOT_COMPARISON_SCHEMA_VERSION,
 };
-pub use detailed_diagnostics::{
-    diagnose_snapshot_detailed, DetailedFinding, DetailedFindingValidationError, FindingCategory,
-    FindingConfidence, FindingEvidenceRef,
-};
-pub use diagnostics::{diagnose, diagnose_snapshot};
 pub use discovery::{explain_route, explain_route_query, inspect};
 pub use engine::Inspector;
 
