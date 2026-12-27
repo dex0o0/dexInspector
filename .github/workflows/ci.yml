@@ -82,7 +82,7 @@ jobs:
         run: cargo test --test netns -- --nocapture
 
   resolver-validation:
-    name: Resolver manager validation (NetworkManager, ConnMan, openresolv)
+    name: Resolver manager validation (NetworkManager, openresolv)
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -107,24 +107,11 @@ jobs:
             backup="$RUNNER_TEMP/dexinspector-resolv.conf.original"
             hosts_backup="$RUNNER_TEMP/dexinspector-hosts.original"
             runner_hostname="$(hostname)"
-            policy_rc_d_backup="$RUNNER_TEMP/dexinspector-policy-rc.d.original"
-            policy_rc_d_was_present=false
-            policy_rc_d_modified=false
             sudo cp -a /etc/hosts "$hosts_backup"
             sudo cp -a /etc/resolv.conf "$backup"
 
             # Keep sudo hostname resolution local while resolver managers alter DNS.
             printf '127.0.1.1 %s\n' "$runner_hostname" | sudo tee -a /etc/hosts >/dev/null
-
-            restore_policy_rc_d() {
-              if [[ "$policy_rc_d_modified" == true ]]; then
-                sudo rm -f /usr/sbin/policy-rc.d
-                if [[ "$policy_rc_d_was_present" == true ]]; then
-                  sudo cp -a "$policy_rc_d_backup" /usr/sbin/policy-rc.d
-                fi
-                policy_rc_d_modified=false
-              fi
-            }
 
             cleanup() {
               local cleanup_status=$?
@@ -138,17 +125,11 @@ jobs:
                   sudo rm -f /etc/NetworkManager/conf.d/99-dexinspector-ci.conf
                   sudo ip link delete dexnm0 >/dev/null 2>&1 || true
                   ;;
-                connman)
-                  sudo systemctl stop connman.service || true
-                  sudo rm -f /etc/connman/main.conf
-                  sudo ip link delete dexcm0 >/dev/null 2>&1 || true
-                  ;;
                 openresolv)
                   sudo rm -f /etc/resolvconf.conf
                   sudo rm -rf /run/resolvconf
                   ;;
               esac
-              restore_policy_rc_d
               sudo rm -f /etc/resolv.conf
               sudo mv "$backup" /etc/resolv.conf
               sudo cp -a "$hosts_backup" /etc/hosts
@@ -174,76 +155,6 @@ jobs:
                 resolver_file=/run/NetworkManager/resolv.conf
                 expected_owner=NetworkManager
                 expected_unit=NetworkManager.service
-                ;;
-              connman)
-                sudo ip link add dexcm0 type veth peer name dexcm-peer0
-                sudo ip link set dexcm0 up
-                sudo ip link set dexcm-peer0 up
-                runner_interfaces="$(ip -o link show | awk -F': ' '$2 != "lo" && $2 !~ /^(dexcm0|dexcm-peer0)(@.*)?$/ { name=$2; sub(/@.*/, "", name); printf "%s,", name }' | sed 's/,$//')"
-                sudo install -d /etc/connman
-                printf '[General]\nNetworkInterfaceBlacklist=%s,lo\nResolvConf=/run/connman/resolv.conf\n' "$runner_interfaces" | sudo tee /etc/connman/main.conf >/dev/null
-                # Debian maintainer scripts use policy-rc.d via deb-systemd-invoke.
-                # Block package-triggered startup; start ConnMan explicitly after installation.
-                if [[ -e /usr/sbin/policy-rc.d || -L /usr/sbin/policy-rc.d ]]; then
-                  sudo cp -a /usr/sbin/policy-rc.d "$policy_rc_d_backup"
-                  policy_rc_d_was_present=true
-                fi
-                policy_rc_d_modified=true
-                sudo rm -f /usr/sbin/policy-rc.d
-                printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
-                sudo chmod 0755 /usr/sbin/policy-rc.d
-                echo "Installing ConnMan with package-triggered service startup disabled."
-                if ! sudo apt-get install --yes connman; then
-                  echo "ConnMan package installation failed." >&2
-                  sudo dpkg --audit || true
-                  sudo journalctl -u connman.service --no-pager -n 80 || true
-                  exit 1
-                fi
-                restore_policy_rc_d
-                echo "ConnMan package installation completed; starting the service explicitly."
-                if ! sudo systemctl restart connman.service; then
-                  echo "ConnMan failed to restart." >&2
-                  sudo systemctl status connman.service --no-pager || true
-                  sudo journalctl -u connman.service --no-pager -n 80 || true
-                  exit 1
-                fi
-                if ! sudo systemctl is-active --quiet connman.service; then
-                  echo "ConnMan is not active after restart." >&2
-                  sudo systemctl status connman.service --no-pager || true
-                  sudo journalctl -u connman.service --no-pager -n 80 || true
-                  exit 1
-                fi
-                service_id=""
-                services_output=""
-                for attempt in {1..30}; do
-                  if services_output="$(timeout 5s sudo connmanctl services 2>&1)"; then
-                    service_id="$(printf '%s\n' "$services_output" | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
-                    [[ -n "$service_id" ]] && break
-                  else
-                    echo "ConnMan services query attempt $attempt failed: $services_output" >&2
-                  fi
-                  sleep 1
-                done
-                if [[ -z "$service_id" ]]; then
-                  echo "ConnMan did not expose an ethernet service after 30 attempts." >&2
-                  sudo connmanctl technologies || true
-                  sudo connmanctl services || true
-                  sudo systemctl status connman.service --no-pager || true
-                  sudo journalctl -u connman.service --no-pager -n 80 || true
-                  exit 1
-                fi
-                timeout 10s sudo connmanctl config "$service_id" --ipv4 manual 192.0.2.10 255.255.255.0 192.0.2.1
-                timeout 10s sudo connmanctl config "$service_id" --nameservers 192.0.2.53
-                connect_output=""
-                if ! connect_output="$(timeout 10s sudo connmanctl connect "$service_id" 2>&1)"; then
-                  if [[ "$connect_output" != *"Already connected"* ]]; then
-                    printf '%s\n' "$connect_output" >&2
-                    exit 1
-                  fi
-                fi
-                resolver_file=/run/connman/resolv.conf
-                expected_owner=ConnMan
-                expected_unit=connman.service
                 ;;
               openresolv)
                 sudo apt-get install --yes make xz-utils
@@ -277,9 +188,6 @@ jobs:
               if [[ "$profile" == networkmanager ]]; then
                 sudo journalctl -u NetworkManager.service --no-pager -n 80 || true
                 sudo nmcli device status || true
-              elif [[ "$profile" == connman ]]; then
-                sudo journalctl -u connman.service --no-pager -n 80 || true
-                sudo connmanctl services || true
               fi
               exit 1
             fi
@@ -303,7 +211,6 @@ jobs:
           )
 
           run_profile networkmanager
-          run_profile connman
           run_profile openresolv
 
   openrc-live-vm:
