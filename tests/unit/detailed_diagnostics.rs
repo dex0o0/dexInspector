@@ -717,3 +717,125 @@ fn detailed_findings_round_trip_through_json_with_valid_evidence_references() {
         finding.validate_against(&snapshot).unwrap();
     }
 }
+
+
+#[test]
+fn route_absence_is_suppressed_when_collector_metadata_conflicts_with_issue_records() {
+    let mut snapshot = fixture_snapshot();
+    add_global_address(&mut snapshot, "enp4s0", "ipv4", "192.0.2.10");
+
+    let routes = snapshot
+        .collectors
+        .iter_mut()
+        .find(|result| result.collector == CollectorId::Routes)
+        .unwrap();
+    routes.state = CollectorState::Partial;
+    routes.issue_codes = vec!["ROUTES_IPV6_QUERY_FAILED".into()];
+
+    let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
+    assert!(find_by_code(&findings, "ROUTE001-IPV4").is_none());
+    assert!(find_by_code(&findings, "ROUTE001-IPV6").is_none());
+}
+
+#[test]
+fn route_absence_is_suppressed_when_address_item_count_conflicts_with_report() {
+    let mut snapshot = fixture_snapshot();
+    add_global_address(&mut snapshot, "enp4s0", "ipv4", "192.0.2.10");
+
+    let addresses = snapshot
+        .collectors
+        .iter_mut()
+        .find(|result| result.collector == CollectorId::Addresses)
+        .unwrap();
+    addresses.items_collected = Some(0);
+
+    let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
+    assert!(find_by_code(&findings, "ROUTE001-IPV4").is_none());
+}
+
+#[test]
+fn dns_observation_is_suppressed_when_complete_collector_has_partial_issue_metadata() {
+    let mut snapshot = fixture_snapshot();
+    snapshot.report.dns.nameservers.clear();
+
+    let dns = snapshot
+        .collectors
+        .iter_mut()
+        .find(|result| result.collector == CollectorId::DnsConfiguration)
+        .unwrap();
+    dns.state = CollectorState::Complete;
+    dns.items_collected = Some(0);
+    dns.issue_codes = vec!["DNS_NAMESERVERS_EMPTY".into()];
+
+    let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
+    assert!(find_by_code(&findings, "DNS001").is_none());
+}
+
+#[test]
+fn imported_snapshots_with_invalid_envelopes_are_rejected_after_deserialization() {
+    let snapshot = fixture_snapshot();
+    let base = serde_json::to_value(&snapshot).unwrap();
+
+    let import_and_validate = |value: serde_json::Value| {
+        let imported: Snapshot = serde_json::from_value(value).unwrap();
+        imported.validate()
+    };
+
+    let mut invalid_run_id = base.clone();
+    invalid_run_id["metadata"]["run_id"] = serde_json::json!("invalid run id");
+    assert!(matches!(
+        import_and_validate(invalid_run_id),
+        Err(crate::api::SnapshotValidationError::InvalidRunId)
+    ));
+
+    let mut invalid_timestamps = base.clone();
+    invalid_timestamps["metadata"]["started_at_unix_ms"] = serde_json::json!(10);
+    invalid_timestamps["metadata"]["completed_at_unix_ms"] = serde_json::json!(9);
+    assert!(matches!(
+        import_and_validate(invalid_timestamps),
+        Err(crate::api::SnapshotValidationError::CompletionBeforeStart)
+    ));
+
+    let mut unsupported_snapshot_version = base.clone();
+    unsupported_snapshot_version["metadata"]["schema_version"] = serde_json::json!(u32::MAX);
+    assert!(matches!(
+        import_and_validate(unsupported_snapshot_version),
+        Err(crate::api::SnapshotValidationError::UnsupportedSchemaVersion { .. })
+    ));
+
+    let mut unsupported_report_version = base.clone();
+    unsupported_report_version["report"]["schema_version"] = serde_json::json!(u32::MAX);
+    assert!(matches!(
+        import_and_validate(unsupported_report_version),
+        Err(crate::api::SnapshotValidationError::UnsupportedReportSchemaVersion { .. })
+    ));
+
+    let mut invalid_scope = base.clone();
+    invalid_scope["scope"]["interface_filter"] = serde_json::json!("invalid/interface");
+    assert!(matches!(
+        import_and_validate(invalid_scope),
+        Err(crate::api::SnapshotValidationError::InvalidInterfaceFilter)
+    ));
+
+    let mut duplicate_collectors = base.clone();
+    let first_collector = duplicate_collectors["collectors"][0].clone();
+    duplicate_collectors["collectors"]
+        .as_array_mut()
+        .unwrap()
+        .push(first_collector);
+    assert!(matches!(
+        import_and_validate(duplicate_collectors),
+        Err(crate::api::SnapshotValidationError::DuplicateCollector(_))
+    ));
+
+    let mut duplicate_evidence = base;
+    let first_evidence = duplicate_evidence["evidence"][0].clone();
+    duplicate_evidence["evidence"]
+        .as_array_mut()
+        .unwrap()
+        .push(first_evidence);
+    assert!(matches!(
+        import_and_validate(duplicate_evidence),
+        Err(crate::api::SnapshotValidationError::DuplicateEvidenceId(_))
+    ));
+}
