@@ -1,6 +1,6 @@
 # DexInspector Core Design
 
-**Status: Core A–C are implemented; Core D's diagnostic rules and validation harness are implemented, with additional host validation still open.** The live harness now runs detailed diagnostics against each live snapshot and validates every emitted evidence reference. It can also assert an expected network-manager unit and active state, alongside resolver ownership. Existing live results remain Arch Linux, Ubuntu 24.04.5 LTS with systemd-resolved, and an Alpine 3.22 no-systemd container; a real OpenRC host/VM and live NetworkManager, ConnMan, and openresolv resolver arrangements still require validation.
+**Status: Core A–D are implemented, with the current supported validation matrix recorded.** The live harness runs detailed diagnostics against each live snapshot and validates every emitted evidence reference. It can also assert an expected network-manager unit and active state, alongside resolver ownership. Recorded validation includes Arch Linux, Ubuntu 24.04.5 LTS with `systemd-resolved`, isolated NetworkManager and openresolv resolver smoke profiles on the Ubuntu CI host, and an Alpine Linux v3.22.2 OpenRC QEMU guest. ConnMan live resolver validation is deferred and excluded from the supported matrix; its fixture coverage is not a live-support claim.
 
 **Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, provenance records, and validated JSON deserialization are implemented in `src/api/`.
 
@@ -209,7 +209,7 @@ Testing is organized around boundaries rather than only around the happy path on
 - **Engine tests:** selected collectors, partial failures, event order, cancellation, stable result ordering, and fatal versus recoverable errors.
 - **Diagnostics tests:** one fixture per rule, including unavailable evidence and intentional unusual configurations.
 - **Linux integration tests:** optional tests using disposable network namespaces/VMs; never mutate the developer's active host networking as a test shortcut.
-- **Distribution matrix:** live host/VM validation includes Arch Linux and Ubuntu 24.04.5 LTS (systemd). Alpine 3.22 passed as a no-systemd container smoke test, not as an OpenRC host. A real non-systemd/OpenRC host or VM and additional manager-specific resolver arrangements are still required before claiming broader support.
+- **Distribution matrix:** recorded live host/VM validation includes Arch Linux, Ubuntu 24.04.5 LTS (systemd), and Alpine Linux v3.22.2 (OpenRC QEMU guest). Isolated NetworkManager and openresolv resolver-manager smoke profiles also passed on the Ubuntu CI host. The separate Alpine 3.22 container smoke remains a no-systemd degradation check. ConnMan live resolver validation is deferred and excluded from the supported matrix.
 
 No ordinary unit test should require internet access, root, a running GUI, or a particular live network layout.
 
@@ -266,7 +266,7 @@ The order is intentional: do not redesign the desktop experience while its under
 
 ### Core D — Diagnostic coverage and platform validation
 
-**Status: implementation and primary smoke validation are in place; platform-specific validation remains open.** Core D strengthens diagnostic quality rather than adding speculative rules. The detailed API covers all four existing rule codes; fixtures and the isolated namespace integration are implemented. The namespace run passed on Arch Linux; live smoke tests passed on Ubuntu 24.04.5 LTS (systemd) and in an Alpine 3.22 no-systemd container. Additional resolver-manager host coverage and a real OpenRC host/VM remain open.
+**Status: implementation and the recorded validation matrix are in place; ConnMan live resolver validation is deferred.** Core D strengthens diagnostic quality rather than adding speculative rules. The detailed API covers all four existing rule codes; fixtures and the isolated namespace integration are implemented. The namespace run passed on Arch Linux; live validation passed on Ubuntu 24.04.5 LTS (systemd), isolated NetworkManager and openresolv resolver profiles on the Ubuntu CI host, and an Alpine Linux v3.22.2 OpenRC QEMU guest. The Alpine v3.22 container smoke remains a separate no-systemd degradation check.
 
 #### D1. Evidence-linked findings and confidence
 
@@ -303,7 +303,8 @@ The current Core D fixtures cover:
 - [x] policy-routing fields for source/destination prefixes, fwmark/fwmask, UID ranges, input/output interfaces, protocol, alternate tables, action values (lookup/unreachable/goto/blackhole), goto targets, and suppress-prefix-length selectors across IPv4 and IPv6 fixtures.
 - [x] tunnel-style interface/address/route shapes such as `wg0` and `tun0`. These fixtures prove that the generic models parse those shapes; they do not claim comprehensive VPN detection or ownership.
 - [x] Add fixtures for missing and unreadable resolver sources, empty files, multiple nameservers, duplicate removal, search domains, and resolver options.
-- [ ] Validate live NetworkManager, ConnMan, and openresolv resolver arrangements and additional cross-manager combinations on real hosts/VMs. `systemd-resolved` is live-tested on Ubuntu 24.04.5 LTS.
+- [x] Validate `systemd-resolved` on Ubuntu 24.04.5 LTS and isolated NetworkManager/openresolv resolver profiles on the Ubuntu CI host. These smoke profiles do not claim full native-distribution or cross-manager coverage.
+- [ ] (Deferred; excluded from CI and the supported matrix) Live-validate ConnMan resolver ownership; current ConnMan target fixtures are not live validation.
 
 Only observations represented by the current platform sources and public models may be claimed. A fixture validates the parser/model contract, not the behavior of a real manager on a particular distribution.
 
@@ -315,9 +316,9 @@ Only observations represented by the current platform sources and public models 
 - [x] Record a successful privileged namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
 - [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS GitHub-hosted VM (2026-12-26).
 - [x] Add a no-systemd smoke run inside an Alpine Linux v3.22 container (2026-12-26); this does not count as an OpenRC host test.
-- [ ] Live-test a real non-systemd/OpenRC host or VM.
+- [x] Live-test a real non-systemd/OpenRC VM: Alpine Linux v3.22.2 QEMU guest (2026-12-27; kernel `6.12.51-0-virt`; `init_system=openrc`; 1 passed, 0 failed).
 
-Recorded live validation: Arch Linux on the maintainer's host (kernel `7.3.11-arch1-2`; all seven collectors complete; zero collection issues; systemd detected; resolver ownership correctly remains unknown for a regular `/etc/resolv.conf` without a recognized target). Ubuntu 24.04.5 LTS on a GitHub-hosted VM passed with systemd and `systemd-resolved` recognized. Alpine Linux v3.22 passed inside a container with no systemd detected and service discovery marked `Unsupported`; this is not evidence of OpenRC host support. See the detailed environment matrix in [core-d-validation.md](../validation/core-d-validation.md).
+Recorded live validation: Arch Linux on the maintainer's host (kernel `7.3.11-arch1-2`; all seven collectors complete; zero collection issues; systemd detected; resolver ownership correctly remains unknown for a regular `/etc/resolv.conf` without a recognized target). Ubuntu 24.04.5 LTS on a GitHub-hosted VM passed with systemd and `systemd-resolved` recognized; isolated NetworkManager and openresolv 3.17.4 resolver smoke profiles also passed on the Ubuntu CI host. Alpine Linux v3.22.2 passed as an OpenRC QEMU guest; the Alpine v3.22 container smoke remains separately classified as no-systemd degradation coverage. ConnMan live resolver validation is deferred and excluded from the supported matrix. See [core-d-validation.md](../validation/core-d-validation.md).
 
 **Exit gate:** no high-confidence finding is produced from unavailable or ambiguous evidence; every detailed finding has valid evidence references and documented confidence criteria; fixture and isolated integration tests pass; and every environment described as validated has a recorded result in the validation matrix.
 
