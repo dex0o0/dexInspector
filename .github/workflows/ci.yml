@@ -113,6 +113,9 @@ jobs:
             sudo cp -a /etc/hosts "$hosts_backup"
             sudo cp -a /etc/resolv.conf "$backup"
 
+            # Keep sudo hostname resolution local while resolver managers alter DNS.
+            printf '127.0.1.1 %s\n' "$runner_hostname" | sudo tee -a /etc/hosts >/dev/null
+
             restore_policy_rc_d() {
               if [[ "$policy_rc_d_modified" == true ]]; then
                 sudo rm -f /usr/sbin/policy-rc.d
@@ -281,7 +284,6 @@ jobs:
               exit 1
             fi
             python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' "$resolver_file"
-            printf '127.0.1.1 %s\n' "$runner_hostname" | sudo tee -a /etc/hosts >/dev/null
             sudo ln -sfn "$resolver_file" /etc/resolv.conf
             sudo test -s /etc/resolv.conf
 
