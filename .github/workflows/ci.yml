@@ -130,11 +130,7 @@ jobs:
               local cleanup_status=$?
               trap - EXIT
               set +e
-              # Restore hosts before further sudo calls so hostname lookup remains available.
-              sudo cp -a "$hosts_backup" /etc/hosts
-              sudo rm -f /etc/resolv.conf
-              sudo mv "$backup" /etc/resolv.conf
-              restore_policy_rc_d
+              # Keep the local hostname alias until the original resolver is restored.
               case "$profile" in
                 networkmanager)
                   sudo systemctl stop NetworkManager.service || true
@@ -152,6 +148,10 @@ jobs:
                   sudo rm -rf /run/resolvconf
                   ;;
               esac
+              restore_policy_rc_d
+              sudo rm -f /etc/resolv.conf
+              sudo mv "$backup" /etc/resolv.conf
+              sudo cp -a "$hosts_backup" /etc/hosts
               exit "$cleanup_status"
             }
             trap cleanup EXIT
