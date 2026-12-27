@@ -270,7 +270,7 @@ jobs:
           import sys
           image_path = pathlib.Path(sys.argv[1])
           checksum_text = pathlib.Path(sys.argv[2]).read_text()
-          match = re.search(r"(?i)\\b[0-9a-f]{128}\\b", checksum_text)
+          match = re.search(r"(?i)\b[0-9a-f]{128}\b", checksum_text)
           if match is None:
               raise SystemExit("Alpine image checksum did not contain a SHA-512 digest")
           digest = hashlib.sha512(image_path.read_bytes()).hexdigest()
