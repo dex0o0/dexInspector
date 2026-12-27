@@ -1,6 +1,6 @@
 # DexInspector Roadmap
 
-DexInspector is a read-only Linux network inspection tool with a reusable Rust core, CLI, and optional native desktop frontend. The next priority is to complete the interactive core contract and implementation before a substantial desktop UI/UX redesign. Every frontend must use the same engine and domain models.
+DexInspector is a read-only Linux network inspection tool with a reusable Rust core, CLI, and optional native desktop frontend. The Core A–D inspection and diagnostic foundation is implemented; remaining Core D work is limited to explicitly deferred validation gaps and future edge-case coverage. The next priority is to review those gaps before beginning a substantial desktop UI/UX redesign. Every frontend must use the same engine and domain models.
 
 ## Project principles
 
@@ -12,7 +12,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Execution order from the current baseline
 
-Core A, Core B, and Core C are implemented on `master`. The immediate engineering priority is Core D: diagnostic evidence quality, conservative rule behavior, fixture expansion, and platform validation. The GTK4 application remains a functional read-only prototype; a substantial visual or interaction redesign is deferred until the Core D exit gate passes.
+Core A–D are implemented on `master`. Core D's evidence validation, conservative rule behavior, fixture coverage, namespace integration, and recorded Arch/Ubuntu/Alpine OpenRC validation are in place. ConnMan's live resolver profile is explicitly deferred and excluded from CI; it is not represented as validated support. The GTK4 application remains a functional read-only prototype; a substantial visual or interaction redesign is the next major milestone after the remaining Core D edge-case review.
 
 1. **Core A — contracts:** typed requests, outcomes, issues, evidence provenance, versioned snapshots, lifecycle events, and cancellation.
 2. **Core B — collection engine:** seven independent collectors, a fakeable platform boundary, bounded no-shell Linux commands, deadlines, cancellation, and partial-result reporting.
@@ -64,7 +64,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: diagnostic implementation and most live-validation gates are complete; ConnMan resolver validation remains open.** The harness evaluates detailed findings against real snapshots, validates every emitted evidence reference, and can assert expected init-system, service-manager unit state, and resolver ownership. Live checks passed on Arch Linux, Ubuntu 24.04.5 LTS with `systemd-resolved`, an active NetworkManager resolver profile, openresolv 3.17.4, and an Alpine Linux v3.22.2 OpenRC guest VM. The Alpine v3.22 container smoke remains a separate no-systemd degradation check. NetworkManager/openresolv profiles are isolated manager smoke tests on an Ubuntu CI host rather than a claim of full native distribution coverage. ConnMan remains the only manager-specific live resolver profile outstanding.
+**Status: implementation and recorded validation are complete for the supported matrix; ConnMan live resolver validation is deferred.** The harness evaluates detailed findings against real snapshots, validates every emitted evidence reference, and can assert expected init-system, service-manager unit state, and resolver ownership. Live checks passed on Arch Linux, Ubuntu 24.04.5 LTS with `systemd-resolved`, an active NetworkManager resolver profile, openresolv 3.17.4, and an Alpine Linux v3.22.2 OpenRC guest VM. The Alpine v3.22 container smoke remains a separate no-systemd degradation check. NetworkManager/openresolv profiles are isolated manager smoke tests on an Ubuntu CI host rather than a claim of full native distribution coverage. ConnMan live resolver validation is intentionally deferred and excluded from CI; fixture coverage does not imply live support.
 
 - [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
 - [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
@@ -79,7 +79,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 - [x] Expand resolver fixtures for empty, missing, unreadable, and multi-nameserver files, including search-domain/options parsing and deduplication.
 - [x] Validate a live NetworkManager resolver profile with the unit active and owner identified at high confidence on Ubuntu 24.04.5 CI (2026-12-27).
 - [x] Validate a live openresolv 3.17.4 resolver profile and owner at high confidence on Ubuntu 24.04.5 CI (2026-12-27).
-- [ ] Validate a live ConnMan resolver profile with `connman.service` active and its generated resolver file; this remains open.
+- [ ] (Deferred; not in the supported live-validation matrix) Validate a live ConnMan resolver profile. ConnMan's CI live test was removed after repeated environment/setup failures; no live support claim is made.
 - [x] Record a successful privileged namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
 - [x] Record a successful Ubuntu 24.04.5 LTS systemd-VM smoke run in CI (2026-12-26; all seven collectors complete; `systemd-resolved` detected).
 - [x] Validate a real non-systemd/OpenRC VM: Alpine Linux v3.22.2 QEMU guest passed on 2026-12-27 (`init_system=openrc`, kernel `6.12.51-0-virt`, 1 live test passed). Keep the Alpine 3.22 container smoke as a separate check.
@@ -200,7 +200,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D adds detailed evidence-linked findings, explicit confidence, request scope, issue provenance, expanded fixtures, and isolated namespace integration. Arch namespace/live tests, Ubuntu systemd-resolved, NetworkManager and openresolv resolver profiles, and an Alpine OpenRC VM have passed. ConnMan live resolver validation remains outstanding.**
+**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D's detailed evidence-linked findings, explicit confidence, request scope, issue provenance, expanded fixtures, and isolated namespace integration are implemented. Arch namespace/live tests, Ubuntu systemd-resolved, NetworkManager and openresolv resolver profiles, and an Alpine OpenRC VM have passed. ConnMan live resolver validation is deferred and is not part of the validated matrix.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
@@ -210,7 +210,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
 - [x] Add parser/model fixtures for NetworkManager/systemd unit state, resolver-manager target families, policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
-- [ ] Validate manager-specific resolver behavior on additional live hosts; resolver-file edge-case fixtures are already implemented and the opt-in harness can assert the active unit and detected resolver owner.
+- [x] Validate manager-specific resolver smoke profiles for NetworkManager and openresolv on the Ubuntu 24.04.5 CI host; ConnMan remains deferred and is not claimed as live-validated.
 - [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
 - [x] Add diagnostic schema/versioning guidance for downstream library consumers in `docs/api/snapshot-schema.md`.
 

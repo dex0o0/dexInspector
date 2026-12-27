@@ -59,7 +59,8 @@ When a rule's required evidence is unavailable, the preferred result is no findi
 - [x] Expand service-manager state, known resolver targets, resolver read-failure/empty/multi-entry parsing, policy-routing selectors/actions across IPv4 and IPv6, tunnel-style address/routes, and non-systemd degradation fixtures.
 - [x] Add an opt-in disposable network namespace integration test and a manual GitHub Actions job. It explicitly skips when the required tool or namespace privilege is unavailable.
 - [x] Add focused fixtures for unreadable/missing resolver sources, empty files, multiple nameservers, search domains/options, and nameserver deduplication.
-- [ ] Validate manager-specific resolver arrangements and cross-manager combinations on live hosts/VMs. `systemd-resolved` is now observed successfully on Ubuntu 24.04.5; NetworkManager, ConnMan, and openresolv still need their own real host/VM configurations.
+- [x] Validate the manager-specific resolver profiles included in the current matrix: `systemd-resolved` on Ubuntu 24.04.5, plus isolated NetworkManager and openresolv 3.17.4 smoke profiles on the Ubuntu 24.04.5 CI host. These are manager smoke tests, not a complete cross-manager or native-distribution matrix.
+- [ ] (Deferred; excluded from CI and the validated matrix) Validate a live ConnMan resolver profile. Its fixture/parser coverage remains, but no live-support claim is made.
 - [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS on a GitHub-hosted VM (2026-12-26).
 - [x] Live-test a non-systemd distribution on a real VM: Alpine Linux v3.22.2 OpenRC guest (QEMU on GitHub Actions, 2026-12-27; kernel `6.12.51-0-virt`; `init_system=openrc`; 1 passed, 0 failed). Keep the Alpine container smoke separately classified.
 
@@ -145,7 +146,7 @@ long-running network-manager unit to assert. These are host assertions, not
 synthetic fixture substitutions. The harness never starts, stops, or
 reconfigures the named manager.
 
-CI live smoke results: Ubuntu 24.04.5 LTS VM passed with `systemd-resolved` on 2026-12-26; manager-specific NetworkManager and openresolv 3.17.4 profiles passed on 2026-12-27, each producing a resolver file whose owner hint was validated at high confidence. The NetworkManager profile additionally asserted `NetworkManager.service` active. A separate Alpine Linux v3.22.2 QEMU guest passed on 2026-12-27 with `init_system=openrc`; the existing Alpine v3.22 container smoke also passed but remains separately classified. ConnMan live resolver validation is still pending and is not considered complete. The maintainer's separate Arch Linux live test passed with all seven collectors complete and zero collection issues; DNS owner remained unknown because `/etc/resolv.conf` was a regular file without recognized ownership evidence.
+CI live smoke results: Ubuntu 24.04.5 LTS VM passed with `systemd-resolved` on 2026-12-26; manager-specific NetworkManager and openresolv 3.17.4 profiles passed on 2026-12-27, each producing a resolver file whose owner hint was validated at high confidence. The NetworkManager profile additionally asserted `NetworkManager.service` active. A separate Alpine Linux v3.22.2 QEMU guest passed on 2026-12-27 with `init_system=openrc`; the existing Alpine v3.22 container smoke also passed but remains separately classified. ConnMan live resolver validation is deferred after repeated CI environment/setup failures, removed from the CI matrix, and is not considered supported or validated. The maintainer's separate Arch Linux live test passed with all seven collectors complete and zero collection issues; DNS owner remained unknown because `/etc/resolv.conf` was a regular file without recognized ownership evidence.
 
 ## Completion checklist
 
@@ -162,11 +163,11 @@ CI live smoke results: Ubuntu 24.04.5 LTS VM passed with `systemd-resolved` on 2
 - [x] Document snapshot, report, comparison, and detailed-diagnostic schema evolution for downstream consumers.
 - [x] Validate the NetworkManager resolver arrangement with an active `NetworkManager.service` and generated resolver file on the Ubuntu 24.04.5 CI host (2026-12-27).
 - [x] Validate the openresolv 3.17.4 resolver arrangement with its generated resolver file on the Ubuntu 24.04.5 CI host (2026-12-27).
-- [ ] Validate the ConnMan resolver arrangement with an active `connman.service` and generated resolver file on a live host/VM; this remains the only manager-specific live resolver profile outstanding.
+- [ ] (Deferred; excluded from CI and the supported validation matrix) Validate a live ConnMan resolver arrangement. Existing target/parser fixtures do not constitute live validation.
 - [x] Record an actual successful namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
 - [x] Live-test Arch Linux on the maintainer's host (2026-12-26; kernel `7.3.11-arch1-2`): all seven collectors complete, zero collection issues, systemd detected, and DNS ownership conservatively left `unknown` for a regular resolver file without recognized evidence.
 - [x] Live-test an additional systemd distribution: Ubuntu 24.04.5 LTS (GitHub Actions VM, 2026-12-26); all seven collectors complete, zero collection issues, `systemd-resolved` recognized at high confidence.
-- [ ] Live-test at least one non-systemd distribution on a real VM/host. Alpine Linux v3.22 container smoke passed, but it is not a substitute for an OpenRC host.
+- [x] Live-test a non-systemd/OpenRC distribution on a real VM: Alpine Linux v3.22.2 QEMU guest (2026-12-27; kernel `6.12.51-0-virt`; `init_system=openrc`; 1 passed, 0 failed). The Alpine v3.22 container smoke remains a separate degradation check.
 - [x] Record the available exact release/kernel, service manager, test date, and results for the Arch live platform run, Ubuntu VM, and Alpine container smoke. The earlier Arch namespace run did not capture its exact release/kernel.
 - [x] Add a live platform validation harness and CI smoke jobs for Ubuntu 24.04 (systemd) and Alpine 3.22 (no systemd); keep their results distinct from full-host validation.
 
