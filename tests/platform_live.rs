@@ -11,7 +11,7 @@
 
 use dex_inspector::{
     api::{CollectorId, CollectorState, InspectionRequest},
-    Inspector,
+    diagnose_snapshot_detailed, Inspector,
 };
 use std::env;
 use std::process::Command;
@@ -19,6 +19,8 @@ use std::process::Command;
 const ENABLE_ENV: &str = "DEX_INSPECTOR_LIVE_VALIDATION";
 const EXPECT_MANAGER_ENV: &str = "DEX_INSPECTOR_EXPECT_SERVICE_MANAGER";
 const EXPECT_DNS_OWNER_ENV: &str = "DEX_INSPECTOR_EXPECT_DNS_OWNER";
+const EXPECT_NETWORK_MANAGER_UNIT_ENV: &str = "DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT";
+const EXPECT_NETWORK_MANAGER_STATE_ENV: &str = "DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE";
 
 fn os_release_name() -> String {
     std::fs::read_to_string("/etc/os-release")
@@ -93,6 +95,31 @@ fn records_live_platform_and_resolver_behavior() {
         }
     }
 
+    if let Ok(expected_unit) = env::var(EXPECT_NETWORK_MANAGER_UNIT_ENV) {
+        let expected_state = env::var(EXPECT_NETWORK_MANAGER_STATE_ENV)
+            .unwrap_or_else(|_| "active".to_owned());
+        let manager_unit = snapshot
+            .report
+            .network_services
+            .network_managers
+            .iter()
+            .find(|unit| unit.unit == expected_unit)
+            .unwrap_or_else(|| {
+                panic!(
+                    "expected network-manager unit '{}' was not reported on {}",
+                    expected_unit,
+                    os_release_name()
+                )
+            });
+        assert_eq!(
+            manager_unit.active_state.as_deref().unwrap_or("unknown"),
+            expected_state,
+            "unexpected active state for {} on {}",
+            expected_unit,
+            os_release_name()
+        );
+    }
+
     let dns = &snapshot.report.dns_ownership;
     let observed_owner = dns.owner_hint.as_deref().unwrap_or("unknown");
     if let Ok(expected) = env::var(EXPECT_DNS_OWNER_ENV) {
@@ -106,6 +133,19 @@ fn records_live_platform_and_resolver_behavior() {
         );
     }
 
+    let detailed_findings = diagnose_snapshot_detailed(snapshot)
+        .expect("live snapshot should satisfy the detailed diagnostic input contract");
+    for finding in &detailed_findings {
+        finding
+            .validate_against(snapshot)
+            .unwrap_or_else(|error| {
+                panic!(
+                    "live detailed finding '{}' did not validate against its source snapshot: {}",
+                    finding.code, error
+                )
+            });
+    }
+
     let output = serde_json::json!({
         "distribution": os_release_name(),
         "kernel": kernel_release(),
@@ -114,6 +154,7 @@ fn records_live_platform_and_resolver_behavior() {
             "state": format!("{:?}", manager_result.state),
             "issue_codes": manager_result.issue_codes,
         },
+        "network_services": snapshot.report.network_services,
         "resolver": {
             "source": snapshot.report.dns.source,
             "is_symlink": dns.is_symlink,
@@ -126,6 +167,7 @@ fn records_live_platform_and_resolver_behavior() {
         },
         "collector_results": snapshot.collectors,
         "collection_issues": snapshot.issues,
+        "detailed_findings": detailed_findings,
     });
     println!(
         "{}",

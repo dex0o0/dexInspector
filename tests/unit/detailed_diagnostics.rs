@@ -675,3 +675,46 @@ fn evidence_validation_rejects_dangling_and_wrong_collector_references() {
         Err(DetailedFindingValidationError::EvidenceValueMismatch(_))
     ));
 }
+
+
+#[test]
+fn imported_legacy_snapshot_without_scope_suppresses_host_wide_route_findings() {
+    let mut snapshot = fixture_snapshot();
+    add_global_address(&mut snapshot, "enp4s0", "ipv4", "192.0.2.10");
+    snapshot.report.dns.nameservers.clear();
+
+    let mut legacy_json = serde_json::to_value(&snapshot).unwrap();
+    legacy_json.as_object_mut().unwrap().remove("scope");
+
+    let imported: Snapshot = serde_json::from_value(legacy_json).unwrap();
+    assert_eq!(imported.scope, None);
+    imported.validate().unwrap();
+
+    let findings = diagnose_snapshot_detailed(&imported).unwrap();
+    let dns_finding = find_by_code(&findings, "DNS001").unwrap();
+    assert_eq!(dns_finding.confidence, FindingConfidence::High);
+    assert!(find_by_code(&findings, "ROUTE001-IPV4").is_none());
+
+    for finding in &findings {
+        finding.validate_against(&imported).unwrap();
+    }
+}
+
+#[test]
+fn detailed_findings_round_trip_through_json_with_valid_evidence_references() {
+    let mut snapshot = fixture_snapshot();
+    add_global_address(&mut snapshot, "enp4s0", "ipv4", "192.0.2.10");
+    snapshot.report.dns.nameservers.clear();
+
+    let findings = diagnose_snapshot_detailed(&snapshot).unwrap();
+    assert!(find_by_code(&findings, "DNS001").is_some());
+    assert!(find_by_code(&findings, "ROUTE001-IPV4").is_some());
+
+    let encoded = serde_json::to_vec(&findings).unwrap();
+    let decoded: Vec<super::DetailedFinding> = serde_json::from_slice(&encoded).unwrap();
+
+    assert_eq!(decoded, findings);
+    for finding in &decoded {
+        finding.validate_against(&snapshot).unwrap();
+    }
+}
