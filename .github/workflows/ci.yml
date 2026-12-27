@@ -107,8 +107,21 @@ jobs:
             backup="$RUNNER_TEMP/dexinspector-resolv.conf.original"
             hosts_backup="$RUNNER_TEMP/dexinspector-hosts.original"
             runner_hostname="$(hostname)"
+            policy_rc_d_backup="$RUNNER_TEMP/dexinspector-policy-rc.d.original"
+            policy_rc_d_was_present=false
+            policy_rc_d_modified=false
             sudo cp -a /etc/hosts "$hosts_backup"
             sudo cp -a /etc/resolv.conf "$backup"
+
+            restore_policy_rc_d() {
+              if [[ "$policy_rc_d_modified" == true ]]; then
+                sudo rm -f /usr/sbin/policy-rc.d
+                if [[ "$policy_rc_d_was_present" == true ]]; then
+                  sudo cp -a "$policy_rc_d_backup" /usr/sbin/policy-rc.d
+                fi
+                policy_rc_d_modified=false
+              fi
+            }
 
             cleanup() {
               local cleanup_status=$?
@@ -118,6 +131,7 @@ jobs:
               sudo cp -a "$hosts_backup" /etc/hosts
               sudo rm -f /etc/resolv.conf
               sudo mv "$backup" /etc/resolv.conf
+              restore_policy_rc_d
               case "$profile" in
                 networkmanager)
                   sudo systemctl stop NetworkManager.service || true
@@ -165,7 +179,25 @@ jobs:
                 runner_interfaces="$(ip -o link show | awk -F': ' '$2 != "lo" && $2 !~ /^(dexcm0|dexcm-peer0)(@.*)?$/ { name=$2; sub(/@.*/, "", name); printf "%s,", name }' | sed 's/,$//')"
                 sudo install -d /etc/connman
                 printf '[General]\nNetworkInterfaceBlacklist=%s,lo\nResolvConf=/run/connman/resolv.conf\n' "$runner_interfaces" | sudo tee /etc/connman/main.conf >/dev/null
-                sudo apt-get install --yes connman
+                # Debian maintainer scripts use policy-rc.d via deb-systemd-invoke.
+                # Block package-triggered startup; start ConnMan explicitly after installation.
+                if [[ -e /usr/sbin/policy-rc.d || -L /usr/sbin/policy-rc.d ]]; then
+                  sudo cp -a /usr/sbin/policy-rc.d "$policy_rc_d_backup"
+                  policy_rc_d_was_present=true
+                fi
+                policy_rc_d_modified=true
+                sudo rm -f /usr/sbin/policy-rc.d
+                printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+                sudo chmod 0755 /usr/sbin/policy-rc.d
+                echo "Installing ConnMan with package-triggered service startup disabled."
+                if ! sudo apt-get install --yes connman; then
+                  echo "ConnMan package installation failed." >&2
+                  sudo dpkg --audit || true
+                  sudo journalctl -u connman.service --no-pager -n 80 || true
+                  exit 1
+                fi
+                restore_policy_rc_d
+                echo "ConnMan package installation completed; starting the service explicitly."
                 if ! sudo systemctl restart connman.service; then
                   echo "ConnMan failed to restart." >&2
                   sudo systemctl status connman.service --no-pager || true
