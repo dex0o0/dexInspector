@@ -110,7 +110,7 @@ Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test -
 - `DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=not_detected` asserts the explicit non-systemd degradation path.
 - `DEX_INSPECTOR_EXPECT_DNS_OWNER` can assert `systemd-resolved`, `NetworkManager`, `ConnMan`, `resolvconf/openresolv`, or `unknown` for the resolver arrangement actually configured on that host.
 - `DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT` can require a specific reported unit, such as `NetworkManager.service` or `connman.service`; the unit must be present in the collected service list.
-- `DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE` asserts that unit\u2019s `ActiveState` (for example `active` or `inactive`). It defaults to `active` when an expected unit is supplied.
+- `DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE` asserts that unit's `ActiveState` (for example `active` or `inactive`). It defaults to `active` when an expected unit is supplied.
 
 Example on a target systemd host:
 
