@@ -109,7 +109,7 @@ jobs:
       - name: Prefetch locked Rust dependencies
         run: cargo fetch --locked
 
-      - name: Prepare an isolated resolver-manager profile
+      - name: Prepare resolver manager and isolated test link
         shell: bash
         env:
           PROFILE: ${{ matrix.profile }}
@@ -119,76 +119,45 @@ jobs:
           sudo apt-get install --yes iproute2
           case "$PROFILE" in
             networkmanager)
-              sudo ip netns add dexinspector-nm
-              sudo ip -n dexinspector-nm link set lo up
-              sudo ip -n dexinspector-nm link add dexnm0 type veth peer name dexnm-peer0
-              sudo ip -n dexinspector-nm link set dexnm0 up
-              sudo ip -n dexinspector-nm link set dexnm-peer0 up
-              sudo install -d /etc/NetworkManager/conf.d /etc/systemd/system/NetworkManager.service.d /run/systemd/system
-              printf '[Service]\nNetworkNamespacePath=/run/netns/dexinspector-nm\n' | sudo tee /etc/systemd/system/NetworkManager.service.d/10-dexinspector-netns.conf >/dev/null
-              printf '[main]\ndns=default\nrc-manager=unmanaged\n' | sudo tee /etc/NetworkManager/conf.d/99-dexinspector-ci.conf >/dev/null
-              sudo ln -s /dev/null /run/systemd/system/NetworkManager.service
-              sudo systemctl daemon-reload
+              sudo ip link add dexnm0 type veth peer name dexnm-peer0
+              sudo ip link set dexnm0 up
+              sudo ip link set dexnm-peer0 up
+              runner_interfaces="$(ip -o link show | awk -F': ' '$2 != "lo" && $2 !~ /^(dexnm0|dexnm-peer0)(@.*)?$/ { name=$2; sub(/@.*/, "", name); printf "interface-name:%s;", name }' | sed 's/;$//')"
+              sudo install -d /etc/NetworkManager/conf.d
+              printf '[main]\ndns=default\nrc-manager=unmanaged\n\n[keyfile]\nunmanaged-devices=%s\n' "$runner_interfaces" | sudo tee /etc/NetworkManager/conf.d/99-dexinspector-ci.conf >/dev/null
               sudo apt-get install --yes network-manager
-              sudo rm -f /run/systemd/system/NetworkManager.service
-              sudo systemctl daemon-reload
-              sudo systemctl start NetworkManager.service
+              sudo systemctl restart NetworkManager.service
               sudo systemctl is-active --quiet NetworkManager.service
-              sudo ip netns exec dexinspector-nm nmcli connection add type ethernet ifname dexnm0 con-name dexinspector-ci ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv4.dns 192.0.2.53 ipv4.never-default yes ipv6.method disabled
-              sudo ip netns exec dexinspector-nm nmcli --wait 20 connection up dexinspector-ci
-              for attempt in {1..30}; do
-                [[ -s /run/NetworkManager/resolv.conf ]] && break
-                sleep 1
-              done
-              if [[ ! -s /run/NetworkManager/resolv.conf ]]; then
-                sudo systemctl status NetworkManager.service --no-pager || true
-                sudo journalctl -u NetworkManager.service --no-pager -n 80 || true
-                sudo ip netns exec dexinspector-nm nmcli device status || true
-                exit 1
-              fi
-              python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' /run/NetworkManager/resolv.conf
+              sudo nmcli connection add type ethernet ifname dexnm0 con-name dexinspector-ci ipv4.method manual ipv4.addresses 192.0.2.10/24 ipv4.dns 192.0.2.53 ipv4.never-default yes ipv6.method disabled connection.autoconnect no
+              sudo nmcli --wait 30 connection up dexinspector-ci
+              resolver_file=/run/NetworkManager/resolv.conf
+              expected_owner=NetworkManager
               ;;
             connman)
-              sudo ip netns add dexinspector-connman
-              sudo ip -n dexinspector-connman link set lo up
-              sudo ip -n dexinspector-connman link add dexcm0 type veth peer name dexcm-peer0
-              sudo ip -n dexinspector-connman link set dexcm0 up
-              sudo ip -n dexinspector-connman link set dexcm-peer0 up
-              sudo install -d /etc/connman /etc/systemd/system/connman.service.d /run/systemd/system /run/connman
-              printf '[Service]\nNetworkNamespacePath=/run/netns/dexinspector-connman\n' | sudo tee /etc/systemd/system/connman.service.d/10-dexinspector-netns.conf >/dev/null
-              printf '[General]\nNetworkInterfaceBlacklist=lo\nResolvConf=/run/connman/resolv.conf\n' | sudo tee /etc/connman/main.conf >/dev/null
-              sudo ln -s /dev/null /run/systemd/system/connman.service
-              sudo systemctl daemon-reload
+              sudo ip link add dexcm0 type veth peer name dexcm-peer0
+              sudo ip link set dexcm0 up
+              sudo ip link set dexcm-peer0 up
+              runner_interfaces="$(ip -o link show | awk -F': ' '$2 != "lo" && $2 !~ /^(dexcm0|dexcm-peer0)(@.*)?$/ { name=$2; sub(/@.*/, "", name); printf "%s,", name }' | sed 's/,$//')"
+              sudo install -d /etc/connman
+              printf '[General]\nNetworkInterfaceBlacklist=%s,lo\nResolvConf=/run/connman/resolv.conf\n' "$runner_interfaces" | sudo tee /etc/connman/main.conf >/dev/null
               sudo apt-get install --yes connman
-              sudo rm -f /run/systemd/system/connman.service
-              sudo systemctl daemon-reload
-              sudo systemctl start connman.service
+              sudo systemctl restart connman.service
               sudo systemctl is-active --quiet connman.service
               service_id=""
               for attempt in {1..30}; do
-                service_id="$(sudo ip netns exec dexinspector-connman connmanctl services | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
+                service_id="$(sudo connmanctl services | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
                 [[ -n "$service_id" ]] && break
                 sleep 1
               done
               if [[ -z "$service_id" ]]; then
-                sudo ip netns exec dexinspector-connman connmanctl services || true
+                sudo connmanctl services || true
                 sudo journalctl -u connman.service --no-pager -n 80 || true
                 exit 1
               fi
-              sudo ip netns exec dexinspector-connman connmanctl config "$service_id" --ipv4 manual 192.0.2.10 255.255.255.0 192.0.2.1
-              sudo ip netns exec dexinspector-connman connmanctl config "$service_id" --nameservers 192.0.2.53
-              sudo ip netns exec dexinspector-connman connmanctl connect "$service_id"
-              for attempt in {1..30}; do
-                [[ -s /run/connman/resolv.conf ]] && break
-                sleep 1
-              done
-              if [[ ! -s /run/connman/resolv.conf ]]; then
-                sudo systemctl status connman.service --no-pager || true
-                sudo journalctl -u connman.service --no-pager -n 80 || true
-                sudo ip netns exec dexinspector-connman connmanctl services || true
-                exit 1
-              fi
-              python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' /run/connman/resolv.conf
+              sudo connmanctl config "$service_id" --ipv4 manual 192.0.2.10 255.255.255.0 192.0.2.1
+              sudo connmanctl config "$service_id" --nameservers 192.0.2.53
+              resolver_file=/run/connman/resolv.conf
+              expected_owner=ConnMan
               ;;
             openresolv)
               sudo apt-get install --yes make xz-utils
@@ -203,15 +172,31 @@ jobs:
               sudo /usr/sbin/resolvconf -I
               printf 'nameserver 192.0.2.53\nsearch ci.invalid\n' | sudo /usr/sbin/resolvconf -a dexinspector-ci.inet
               sudo /usr/sbin/resolvconf -u
-              sudo test -s /run/resolvconf/resolv.conf
-              python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' /run/resolvconf/resolv.conf
+              resolver_file=/run/resolvconf/resolv.conf
+              expected_owner=resolvconf/openresolv
               ;;
             *)
               echo "unsupported resolver profile: $PROFILE" >&2
               exit 2
               ;;
           esac
-          echo "Resolver source prepared for profile $PROFILE"
+          for attempt in {1..30}; do
+            [[ -s "$resolver_file" ]] && break
+            sleep 1
+          done
+          if [[ ! -s "$resolver_file" ]]; then
+            echo "Resolver output was not created: $resolver_file" >&2
+            if [[ "$PROFILE" == networkmanager ]]; then
+              sudo journalctl -u NetworkManager.service --no-pager -n 80 || true
+              sudo nmcli device status || true
+            elif [[ "$PROFILE" == connman ]]; then
+              sudo journalctl -u connman.service --no-pager -n 80 || true
+              sudo connmanctl services || true
+            fi
+            exit 1
+          fi
+          python3 -c 'import pathlib, sys; sys.exit(0 if "nameserver 192.0.2.53" in pathlib.Path(sys.argv[1]).read_text().splitlines() else 1)' "$resolver_file"
+          echo "Resolver output created: $resolver_file ($expected_owner)"
 
       - name: Validate manager state and resolver provenance
         shell: bash
@@ -278,7 +263,21 @@ jobs:
           image_url="https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/cloud/$image_name"
           curl --fail --location --silent --show-error "$image_url" --output "$RUNNER_TEMP/$image_name"
           curl --fail --location --silent --show-error "$image_url.sha512" --output "$RUNNER_TEMP/$image_name.sha512"
-          (cd "$RUNNER_TEMP" && sha512sum --check "$image_name.sha512")
+          python3 - "$RUNNER_TEMP/$image_name" "$RUNNER_TEMP/$image_name.sha512" <<'PY'
+          import hashlib
+          import pathlib
+          import re
+          import sys
+          image_path = pathlib.Path(sys.argv[1])
+          checksum_text = pathlib.Path(sys.argv[2]).read_text()
+          match = re.search(r"(?i)\\b[0-9a-f]{128}\\b", checksum_text)
+          if match is None:
+              raise SystemExit("Alpine image checksum did not contain a SHA-512 digest")
+          digest = hashlib.sha512(image_path.read_bytes()).hexdigest()
+          if digest.lower() != match.group(0).lower():
+              raise SystemExit("Alpine image SHA-512 checksum mismatch")
+          print(f"Verified Alpine image SHA-512: {digest}")
+          PY
           qemu-img resize "$RUNNER_TEMP/$image_name" +2G
           ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/alpine_openrc_key"
           public_key="$(cat "$RUNNER_TEMP/alpine_openrc_key.pub")"
