@@ -216,10 +216,16 @@ jobs:
             openresolv) resolver_file=/run/resolvconf/resolv.conf ;;
           esac
           backup="$RUNNER_TEMP/dexinspector-resolv.conf.original"
+          hosts_backup="$RUNNER_TEMP/dexinspector-hosts.original"
+          runner_hostname="$(hostname)"
+          sudo cp -a /etc/hosts "$hosts_backup"
+          printf '127.0.1.1 %s\n' "$runner_hostname" | sudo tee -a /etc/hosts >/dev/null
           sudo cp -a /etc/resolv.conf "$backup"
           restore_resolver() {
             sudo rm -f /etc/resolv.conf
             sudo mv "$backup" /etc/resolv.conf
+            sudo rm -f /etc/hosts
+            sudo mv "$hosts_backup" /etc/hosts
           }
           trap restore_resolver EXIT
           sudo ln -sfn "$resolver_file" /etc/resolv.conf
