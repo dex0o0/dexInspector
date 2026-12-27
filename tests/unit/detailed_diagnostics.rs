@@ -718,7 +718,6 @@ fn detailed_findings_round_trip_through_json_with_valid_evidence_references() {
     }
 }
 
-
 #[test]
 fn route_absence_is_suppressed_when_collector_metadata_conflicts_with_issue_records() {
     let mut snapshot = fixture_snapshot();
