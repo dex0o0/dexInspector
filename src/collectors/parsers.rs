@@ -1,6 +1,8 @@
 use super::*;
 
-pub(super) fn parse_ip_addresses(input: &str) -> Result<BTreeMap<String, Vec<InterfaceAddress>>, String> {
+pub(super) fn parse_ip_addresses(
+    input: &str,
+) -> Result<BTreeMap<String, Vec<InterfaceAddress>>, String> {
     let document: Value = serde_json::from_str(input)
         .map_err(|error| format!("invalid 'ip address' JSON: {error}"))?;
     let entries = document

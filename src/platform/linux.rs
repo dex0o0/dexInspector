@@ -1,5 +1,5 @@
-use super::*;
 use super::process::run_bounded_command;
+use super::*;
 
 impl Platform for LinuxPlatform {
     fn read_dir_names(&self, path: &str) -> Result<Vec<String>, PlatformError> {

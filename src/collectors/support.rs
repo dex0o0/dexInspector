@@ -78,7 +78,10 @@ pub(super) fn source_failure(collector: CollectorId, error: PlatformError) -> Co
     CollectorExecution::from_issues(vec![platform_issue(collector, error)], 0, state)
 }
 
-pub(super) fn parse_failure(collector: CollectorId, message: impl Into<String>) -> CollectorExecution {
+pub(super) fn parse_failure(
+    collector: CollectorId,
+    message: impl Into<String>,
+) -> CollectorExecution {
     CollectorExecution::from_issues(
         vec![issue(collector, "COLLECTOR_PARSE_FAILED", message)],
         0,

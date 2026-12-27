@@ -21,9 +21,7 @@ pub use request::{
     CollectorId, CollectorSelection, InspectionRequest, RequestValidationError, RouteQuery,
     RouteQueryResult, RouteQueryValidationError,
 };
-pub use snapshot::{
-    RunId, Snapshot, SnapshotMetadata, SnapshotScope, SnapshotValidationError,
-};
+pub use snapshot::{RunId, Snapshot, SnapshotMetadata, SnapshotScope, SnapshotValidationError};
 
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 pub const REPORT_SCHEMA_VERSION: u32 = 1;

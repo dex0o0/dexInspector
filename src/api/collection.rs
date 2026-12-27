@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use super::CollectorId;
+use serde::{Deserialize, Serialize};
 
 /// Status of one collector in an inspection snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

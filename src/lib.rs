@@ -6,9 +6,9 @@
 
 #![forbid(unsafe_code)]
 
+mod analysis;
 pub mod api;
 mod collectors;
-mod analysis;
 mod discovery;
 mod engine;
 mod platform;
