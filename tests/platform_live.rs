@@ -21,6 +21,7 @@ const EXPECT_MANAGER_ENV: &str = "DEX_INSPECTOR_EXPECT_SERVICE_MANAGER";
 const EXPECT_DNS_OWNER_ENV: &str = "DEX_INSPECTOR_EXPECT_DNS_OWNER";
 const EXPECT_NETWORK_MANAGER_UNIT_ENV: &str = "DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT";
 const EXPECT_NETWORK_MANAGER_STATE_ENV: &str = "DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE";
+const EXPECT_INIT_SYSTEM_ENV: &str = "DEX_INSPECTOR_EXPECT_INIT_SYSTEM";
 
 fn os_release_name() -> String {
     std::fs::read_to_string("/etc/os-release")
@@ -43,6 +44,18 @@ fn kernel_release() -> String {
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "unknown".to_owned())
+}
+
+fn init_system() -> &'static str {
+    if std::path::Path::new("/run/openrc").exists()
+        && std::path::Path::new("/sbin/openrc").is_file()
+    {
+        "openrc"
+    } else if std::path::Path::new("/run/systemd/system").exists() {
+        "systemd"
+    } else {
+        "unknown"
+    }
 }
 
 #[test]
@@ -95,7 +108,10 @@ fn records_live_platform_and_resolver_behavior() {
         }
     }
 
-    if let Ok(expected_unit) = env::var(EXPECT_NETWORK_MANAGER_UNIT_ENV) {
+    if let Some(expected_unit) = env::var(EXPECT_NETWORK_MANAGER_UNIT_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    {
         let expected_state =
             env::var(EXPECT_NETWORK_MANAGER_STATE_ENV).unwrap_or_else(|_| "active".to_owned());
         let manager_unit = snapshot
@@ -116,6 +132,19 @@ fn records_live_platform_and_resolver_behavior() {
             expected_state,
             "unexpected active state for {} on {}",
             expected_unit,
+            os_release_name()
+        );
+    }
+
+    let observed_init_system = init_system();
+    if let Some(expected) = env::var(EXPECT_INIT_SYSTEM_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    {
+        assert_eq!(
+            observed_init_system,
+            expected,
+            "unexpected init system on {}",
             os_release_name()
         );
     }
@@ -147,6 +176,7 @@ fn records_live_platform_and_resolver_behavior() {
     let output = serde_json::json!({
         "distribution": os_release_name(),
         "kernel": kernel_release(),
+        "init_system": observed_init_system,
         "service_manager": manager,
         "network_services_collector": {
             "state": format!("{:?}", manager_result.state),

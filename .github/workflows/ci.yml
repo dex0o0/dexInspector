@@ -92,6 +92,204 @@ jobs:
             alpine:3.22 \
             sh -c 'apk add --no-cache ca-certificates cargo rust iproute2 build-base && cargo test --test platform_live -- --nocapture'
 
+  manager-resolver-smoke:
+    name: Resolver manager live smoke (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [networkmanager, connman, openresolv]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install manager package
+        shell: bash
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes iproute2
+          case "$PROFILE" in
+            networkmanager)
+              sudo install -d /etc/NetworkManager/conf.d
+              printf '[main]\ndns=default\nrc-manager=unmanaged\n\n[keyfile]\nunmanaged-devices=*\n' | sudo tee /etc/NetworkManager/conf.d/99-dexinspector-ci.conf >/dev/null
+              sudo apt-get install --yes network-manager
+              sudo systemctl restart NetworkManager.service
+              sudo systemctl is-active --quiet NetworkManager.service
+              for attempt in {1..20}; do
+                [[ -f /run/NetworkManager/resolv.conf ]] && break
+                sleep 1
+              done
+              sudo test -f /run/NetworkManager/resolv.conf
+              sudo ln -sfn /run/NetworkManager/resolv.conf /etc/resolv.conf
+              ;;
+            connman)
+              mapfile -t runner_interfaces < <(ip -o link show | sed -E 's/^[0-9]+: ([^:@]+).*/\1/' | sed '/^lo$/d')
+              interfaces="$(IFS=,; printf '%s' "${runner_interfaces[*]}")"
+              [[ -n "$interfaces" ]] || interfaces='*'
+              sudo install -d /etc/connman
+              printf '[General]\nNetworkInterfaceBlacklist=%s\nResolvConf=/run/connman/resolv.conf\n' "$interfaces" | sudo tee /etc/connman/main.conf >/dev/null
+              sudo apt-get install --yes connman
+              sudo systemctl restart connman.service
+              sudo systemctl is-active --quiet connman.service
+              for attempt in {1..20}; do
+                [[ -f /run/connman/resolv.conf ]] && break
+                sleep 1
+              done
+              sudo test -f /run/connman/resolv.conf
+              sudo ln -sfn /run/connman/resolv.conf /etc/resolv.conf
+              ;;
+            openresolv)
+              sudo apt-get install --yes openresolv
+              printf 'resolv_conf=/run/resolvconf/resolv.conf\n' | sudo tee /etc/resolvconf.conf >/dev/null
+              sudo install -d /run/resolvconf
+              printf 'nameserver 192.0.2.53\nsearch ci.invalid\n' | sudo resolvconf -a dexinspector-ci.inet
+              sudo resolvconf -u
+              sudo test -s /run/resolvconf/resolv.conf
+              sudo ln -sfn /run/resolvconf/resolv.conf /etc/resolv.conf
+              ;;
+            *)
+              echo "unsupported resolver profile: $PROFILE" >&2
+              exit 2
+              ;;
+          esac
+          readlink -f /etc/resolv.conf
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate manager state and resolver provenance
+        env:
+          DEX_INSPECTOR_LIVE_VALIDATION: "1"
+          DEX_INSPECTOR_EXPECT_SERVICE_MANAGER: "systemd"
+          DEX_INSPECTOR_EXPECT_INIT_SYSTEM: "systemd"
+          DEX_INSPECTOR_EXPECT_DNS_OWNER: ${{ matrix.profile == 'networkmanager' && 'NetworkManager' || matrix.profile == 'connman' && 'ConnMan' || 'resolvconf/openresolv' }}
+          DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT: ${{ matrix.profile == 'networkmanager' && 'NetworkManager.service' || matrix.profile == 'connman' && 'connman.service' || '' }}
+          DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE: "active"
+        run: cargo test --test platform_live -- --nocapture
+
+  openrc-live-vm:
+    name: Live platform smoke (Alpine OpenRC VM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install QEMU and cross-compilation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cloud-image-utils musl-tools ovmf qemu-system-x86 qemu-utils
+
+      - name: Install stable Rust and compile a static live-test binary
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Build the musl test binary
+        run: |
+          cargo test --target x86_64-unknown-linux-musl --test platform_live --no-run
+          test_binary="$(find target/x86_64-unknown-linux-musl/debug/deps -maxdepth 1 -type f -name 'platform_live-*' -executable | head -n 1)"
+          test -n "$test_binary"
+          install -m 0755 "$test_binary" "$RUNNER_TEMP/platform_live"
+
+      - name: Provision an Alpine 3.22 OpenRC guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          image_name=nocloud_alpine-3.22.2-x86_64-uefi-tiny-r0.qcow2
+          image_url="https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/cloud/$image_name"
+          curl --fail --location --silent --show-error "$image_url" --output "$RUNNER_TEMP/$image_name"
+          curl --fail --location --silent --show-error "$image_url.sha512" --output "$RUNNER_TEMP/$image_name.sha512"
+          (cd "$RUNNER_TEMP" && sha512sum --check "$image_name.sha512")
+          qemu-img resize "$RUNNER_TEMP/$image_name" +2G
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/alpine_openrc_key"
+          public_key="$(cat "$RUNNER_TEMP/alpine_openrc_key.pub")"
+          cat > "$RUNNER_TEMP/user-data" <<EOF
+          #cloud-config
+          users:
+            - name: dex-ci
+              groups: [wheel]
+              shell: /bin/sh
+              ssh_authorized_keys:
+                - $public_key
+          packages:
+            - iproute2
+            - openssh
+          runcmd:
+            - [rc-update, add, sshd, default]
+            - [rc-service, sshd, start]
+          EOF
+          cat > "$RUNNER_TEMP/meta-data" <<EOF
+          instance-id: dexinspector-core-d-openrc
+          local-hostname: dexinspector-openrc
+          EOF
+          cloud-localds "$RUNNER_TEMP/seed.iso" "$RUNNER_TEMP/user-data" "$RUNNER_TEMP/meta-data"
+          code_firmware="$(find /usr/share/OVMF -maxdepth 1 -type f -name 'OVMF_CODE_4M.fd' -print -quit)"
+          vars_template="$(find /usr/share/OVMF -maxdepth 1 -type f -name 'OVMF_VARS_4M.fd' -print -quit)"
+          if [[ -z "$code_firmware" || -z "$vars_template" ]]; then
+            echo 'Could not locate OVMF 4 MiB firmware files' >&2
+            find /usr/share/OVMF -maxdepth 1 -type f -print >&2
+            exit 1
+          fi
+          cp "$vars_template" "$RUNNER_TEMP/OVMF_VARS.fd"
+
+      - name: Boot the OpenRC VM
+        run: |
+          qemu-system-x86_64 \
+            -machine q35,accel=tcg \
+            -cpu max \
+            -m 2048 \
+            -smp 2 \
+            -drive if=pflash,format=raw,readonly=on,file="$(find /usr/share/OVMF -maxdepth 1 -type f -name 'OVMF_CODE_4M.fd' -print -quit)" \
+            -drive if=pflash,format=raw,file="$RUNNER_TEMP/OVMF_VARS.fd" \
+            -drive file="$RUNNER_TEMP/nocloud_alpine-3.22.2-x86_64-uefi-tiny-r0.qcow2",if=virtio,format=qcow2 \
+            -drive file="$RUNNER_TEMP/seed.iso",media=cdrom,readonly=on \
+            -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
+            -device virtio-net-pci,netdev=net0 \
+            -display none \
+            -serial "file:$RUNNER_TEMP/alpine-openrc-serial.log" \
+            -monitor none \
+            -daemonize \
+            -pidfile "$RUNNER_TEMP/alpine-openrc.pid"
+
+      - name: Run live inspection inside the Alpine OpenRC VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh_options=(-p 2222 -i "$RUNNER_TEMP/alpine_openrc_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5)
+          ready=false
+          for attempt in {1..120}; do
+            if ssh "${ssh_options[@]}" dex-ci@127.0.0.1 true 2>/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/alpine-openrc-serial.log"
+            exit 1
+          fi
+          scp -P 2222 -i "$RUNNER_TEMP/alpine_openrc_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$RUNNER_TEMP/platform_live" dex-ci@127.0.0.1:/tmp/platform_live
+          ssh "${ssh_options[@]}" dex-ci@127.0.0.1 '
+            set -eu
+            test -x /sbin/openrc
+            test -d /run/openrc
+            rc-status
+            DEX_INSPECTOR_LIVE_VALIDATION=1 \
+            DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=not_detected \
+            DEX_INSPECTOR_EXPECT_INIT_SYSTEM=openrc \
+              /tmp/platform_live --exact records_live_platform_and_resolver_behavior --nocapture
+          '
+
+      - name: Stop the OpenRC VM
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/alpine-openrc.pid" ]]; then
+            kill "$(cat "$RUNNER_TEMP/alpine-openrc.pid")" || true
+          fi
   namespace-integration:
     name: Disposable network namespace integration
     if: github.event_name == 'workflow_dispatch' && inputs.run_netns_integration
