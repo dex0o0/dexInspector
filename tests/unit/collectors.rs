@@ -76,8 +76,7 @@ fn parses_active_inactive_and_incomplete_systemd_unit_states() {
     assert_eq!(inactive.active_state.as_deref(), Some("inactive"));
     assert_eq!(inactive.sub_state.as_deref(), Some("dead"));
 
-    let incomplete =
-        parse_systemd_service_status("LoadState=loaded\n", "custom.service").unwrap();
+    let incomplete = parse_systemd_service_status("LoadState=loaded\n", "custom.service").unwrap();
     assert_eq!(incomplete.active_state, None);
     assert_eq!(incomplete.sub_state, None);
 }

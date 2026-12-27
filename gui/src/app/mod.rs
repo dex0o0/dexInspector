@@ -23,8 +23,10 @@ mod widgets;
 
 use actions::{explain_destination, refresh_snapshot};
 use state::{ReportViews, UiState};
-use views::{format_finding, render_report};
-use widgets::{add_page, append_body, append_heading, clear, optional, page};
+#[cfg(test)]
+use views::format_finding;
+use views::render_report;
+use widgets::{add_page, append_body, append_empty, append_heading, clear, optional, page};
 
 pub fn activate(application: &Application) {
     let window = ApplicationWindow::builder()

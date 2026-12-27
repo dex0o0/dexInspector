@@ -1,6 +1,5 @@
 use super::{
-    diagnose_snapshot_detailed, DetailedFindingValidationError, FindingCategory,
-    FindingConfidence,
+    diagnose_snapshot_detailed, DetailedFindingValidationError, FindingCategory, FindingConfidence,
 };
 use crate::api::{
     CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorResult, CollectorState,
@@ -8,8 +7,8 @@ use crate::api::{
     REPORT_SCHEMA_VERSION, SNAPSHOT_SCHEMA_VERSION,
 };
 use crate::model::{
-    DnsConfig, DnsOwnership, FindingSeverity, InterfaceAddress, NetworkInterface,
-    NetworkServices, Report, Route,
+    DnsConfig, DnsOwnership, FindingSeverity, InterfaceAddress, NetworkInterface, NetworkServices,
+    Report, Route,
 };
 
 fn fixture_snapshot() -> Snapshot {
@@ -235,18 +234,14 @@ fn dns_finding_is_suppressed_for_unavailable_unselected_or_ambiguous_sources() {
         CollectionIssueSeverity::Warning,
         "resolver file missing",
     );
-    assert!(
-        find_by_code(&diagnose_snapshot_detailed(&unavailable).unwrap(), "DNS001").is_none()
-    );
+    assert!(find_by_code(&diagnose_snapshot_detailed(&unavailable).unwrap(), "DNS001").is_none());
 
     let mut unselected = fixture_snapshot();
     unselected.report.dns.nameservers.clear();
     unselected
         .collectors
         .retain(|item| item.collector != CollectorId::DnsConfiguration);
-    assert!(
-        find_by_code(&diagnose_snapshot_detailed(&unselected).unwrap(), "DNS001").is_none()
-    );
+    assert!(find_by_code(&diagnose_snapshot_detailed(&unselected).unwrap(), "DNS001").is_none());
 
     let mut ambiguous = fixture_snapshot();
     ambiguous.report.dns.nameservers.clear();

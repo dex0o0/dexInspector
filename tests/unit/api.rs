@@ -1,9 +1,8 @@
 use super::{
-    CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId,
-    CollectorSelection, CollectorState, Evidence, EvidenceSource, InspectionEvent,
-    InspectionOutcome, InspectionRequest, RequestValidationError, RouteQuery,
-    RouteQueryValidationError, RunId, Snapshot, SnapshotMetadata, SnapshotScope,
-    SNAPSHOT_SCHEMA_VERSION,
+    CancellationToken, CollectionIssue, CollectionIssueSeverity, CollectorId, CollectorSelection,
+    CollectorState, Evidence, EvidenceSource, InspectionEvent, InspectionOutcome,
+    InspectionRequest, RequestValidationError, RouteQuery, RouteQueryValidationError, RunId,
+    Snapshot, SnapshotMetadata, SnapshotScope, SNAPSHOT_SCHEMA_VERSION,
 };
 use crate::model::{DnsConfig, DnsOwnership, NetworkServices, Report};
 use std::collections::BTreeSet;

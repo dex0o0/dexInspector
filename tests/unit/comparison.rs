@@ -4,8 +4,7 @@ use crate::api::{
     SnapshotMetadata, SnapshotScope, SNAPSHOT_SCHEMA_VERSION,
 };
 use crate::model::{
-    DnsConfig, DnsOwnership, NetworkInterface, NetworkServices, Report, Route,
-    SystemdUnitStatus,
+    DnsConfig, DnsOwnership, NetworkInterface, NetworkServices, Report, Route, SystemdUnitStatus,
 };
 
 fn report() -> Report {
@@ -164,8 +163,7 @@ fn reports_added_removed_and_modified_entities_with_provenance() {
             && change.kind == SnapshotChangeKind::Added
     }));
     assert!(result.changes.iter().any(|change| {
-        change.entity == SnapshotEntity::NetworkManager
-            && change.kind == SnapshotChangeKind::Added
+        change.entity == SnapshotEntity::NetworkManager && change.kind == SnapshotChangeKind::Added
     }));
 }
 
@@ -301,8 +299,7 @@ fn identical_filtered_scope_remains_comparable() {
         )
     }));
     assert!(result.changes.iter().any(|change| {
-        change.entity == SnapshotEntity::Interface
-            && change.kind == SnapshotChangeKind::Modified
+        change.entity == SnapshotEntity::Interface && change.kind == SnapshotChangeKind::Modified
     }));
 }
 
