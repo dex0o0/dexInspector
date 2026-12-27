@@ -11,7 +11,7 @@
 
 use dex_inspector::{
     api::{CollectorId, CollectorState, InspectionRequest},
-    Inspector,
+    diagnose_snapshot_detailed, Inspector,
 };
 use std::env;
 use std::process::Command;
@@ -19,6 +19,9 @@ use std::process::Command;
 const ENABLE_ENV: &str = "DEX_INSPECTOR_LIVE_VALIDATION";
 const EXPECT_MANAGER_ENV: &str = "DEX_INSPECTOR_EXPECT_SERVICE_MANAGER";
 const EXPECT_DNS_OWNER_ENV: &str = "DEX_INSPECTOR_EXPECT_DNS_OWNER";
+const EXPECT_NETWORK_MANAGER_UNIT_ENV: &str = "DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT";
+const EXPECT_NETWORK_MANAGER_STATE_ENV: &str = "DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE";
+const EXPECT_INIT_SYSTEM_ENV: &str = "DEX_INSPECTOR_EXPECT_INIT_SYSTEM";
 
 fn os_release_name() -> String {
     std::fs::read_to_string("/etc/os-release")
@@ -41,6 +44,18 @@ fn kernel_release() -> String {
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "unknown".to_owned())
+}
+
+fn init_system() -> &'static str {
+    if std::path::Path::new("/run/openrc").exists()
+        && std::path::Path::new("/sbin/openrc").is_file()
+    {
+        "openrc"
+    } else if std::path::Path::new("/run/systemd/system").exists() {
+        "systemd"
+    } else {
+        "unknown"
+    }
 }
 
 #[test]
@@ -93,6 +108,47 @@ fn records_live_platform_and_resolver_behavior() {
         }
     }
 
+    if let Some(expected_unit) = env::var(EXPECT_NETWORK_MANAGER_UNIT_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    {
+        let expected_state =
+            env::var(EXPECT_NETWORK_MANAGER_STATE_ENV).unwrap_or_else(|_| "active".to_owned());
+        let manager_unit = snapshot
+            .report
+            .network_services
+            .network_managers
+            .iter()
+            .find(|unit| unit.unit == expected_unit)
+            .unwrap_or_else(|| {
+                panic!(
+                    "expected network-manager unit '{}' was not reported on {}",
+                    expected_unit,
+                    os_release_name()
+                )
+            });
+        assert_eq!(
+            manager_unit.active_state.as_deref().unwrap_or("unknown"),
+            expected_state,
+            "unexpected active state for {} on {}",
+            expected_unit,
+            os_release_name()
+        );
+    }
+
+    let observed_init_system = init_system();
+    if let Some(expected) = env::var(EXPECT_INIT_SYSTEM_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    {
+        assert_eq!(
+            observed_init_system,
+            expected,
+            "unexpected init system on {}",
+            os_release_name()
+        );
+    }
+
     let dns = &snapshot.report.dns_ownership;
     let observed_owner = dns.owner_hint.as_deref().unwrap_or("unknown");
     if let Ok(expected) = env::var(EXPECT_DNS_OWNER_ENV) {
@@ -106,14 +162,27 @@ fn records_live_platform_and_resolver_behavior() {
         );
     }
 
+    let detailed_findings = diagnose_snapshot_detailed(snapshot)
+        .expect("live snapshot should satisfy the detailed diagnostic input contract");
+    for finding in &detailed_findings {
+        finding.validate_against(snapshot).unwrap_or_else(|error| {
+            panic!(
+                "live detailed finding '{}' did not validate against its source snapshot: {}",
+                finding.code, error
+            )
+        });
+    }
+
     let output = serde_json::json!({
         "distribution": os_release_name(),
         "kernel": kernel_release(),
+        "init_system": observed_init_system,
         "service_manager": manager,
         "network_services_collector": {
             "state": format!("{:?}", manager_result.state),
             "issue_codes": manager_result.issue_codes,
         },
+        "network_services": snapshot.report.network_services,
         "resolver": {
             "source": snapshot.report.dns.source,
             "is_symlink": dns.is_symlink,
@@ -126,6 +195,7 @@ fn records_live_platform_and_resolver_behavior() {
         },
         "collector_results": snapshot.collectors,
         "collection_issues": snapshot.issues,
+        "detailed_findings": detailed_findings,
     });
     println!(
         "{}",

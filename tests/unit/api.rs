@@ -227,6 +227,13 @@ fn snapshot_round_trips_through_json_and_validates() {
         invalid_report.validate(),
         Err(super::SnapshotValidationError::UnsupportedReportSchemaVersion { .. })
     ));
+
+    let mut invalid_snapshot_schema = decoded.clone();
+    invalid_snapshot_schema.metadata.schema_version += 1;
+    assert!(matches!(
+        invalid_snapshot_schema.validate(),
+        Err(super::SnapshotValidationError::UnsupportedSchemaVersion { .. })
+    ));
 }
 
 #[test]
