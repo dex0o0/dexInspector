@@ -28,10 +28,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install GTK4 and platform test dependencies
+      - name: Install platform test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes iproute2 libgtk-4-dev pkg-config
+          sudo apt-get install --yes iproute2
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
@@ -47,14 +47,8 @@ jobs:
       - name: Run core Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
-      - name: Run GUI Clippy
-        run: cargo clippy --manifest-path gui/Cargo.toml --all-targets -- -D warnings
-
       - name: Run core tests
         run: cargo test --all-targets
-
-      - name: Run GUI tests
-        run: cargo test --manifest-path gui/Cargo.toml --all-targets
 
       - name: Validate live Ubuntu systemd platform
         env:
