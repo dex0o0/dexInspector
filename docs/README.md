@@ -7,6 +7,10 @@ DexInspector's documentation is grouped by subject so design references, diagnos
 - [Architecture overview](architecture/architecture.md) — runtime components, package boundaries, data sources, and safety invariants.
 - [Core design](architecture/core-design.md) — goals, core contracts, implementation sequence, and exit gates.
 
+## API contracts
+
+- [Snapshot and diagnostic schema versioning](api/snapshot-schema.md) — supported versions, legacy import behavior, migration expectations, and downstream-consumer guidance.
+
 ## Diagnostics
 
 - [Diagnostic rule catalog](diagnostics/diagnostic-rules.md) — stable rule codes, prerequisites, confidence, evidence, exclusions, and recommendations.

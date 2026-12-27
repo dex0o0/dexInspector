@@ -104,11 +104,13 @@ Run locally with `sudo -v` followed by `DEX_INSPECTOR_NETNS_TESTS=1 cargo test -
 
 ## Live platform and resolver validation harness
 
-`tests/platform_live.rs` is an opt-in, read-only test for a real Linux environment. It runs the default inspection, validates the resulting snapshot, and prints the distribution, kernel release, service-manager collector result, resolver symlink/canonical target, owner hint, and collection issues as JSON. Set `DEX_INSPECTOR_LIVE_VALIDATION=1` to enable it. Optional expectations turn observations into assertions:
+`tests/platform_live.rs` is an opt-in, read-only test for a real Linux environment. It runs the default inspection, validates the resulting snapshot, executes `diagnose_snapshot_detailed`, and validates every emitted finding against the exact source snapshot. Its JSON output records the distribution, kernel release, service-manager result and unit states, resolver symlink/canonical target, owner hint, detailed findings, and collection issues. Set `DEX_INSPECTOR_LIVE_VALIDATION=1` to enable it. Optional expectations turn observations into assertions:
 
 - `DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd` asserts systemd discovery.
 - `DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=not_detected` asserts the explicit non-systemd degradation path.
 - `DEX_INSPECTOR_EXPECT_DNS_OWNER` can assert `systemd-resolved`, `NetworkManager`, `ConnMan`, `resolvconf/openresolv`, or `unknown` for the resolver arrangement actually configured on that host.
+- `DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT` can require a specific reported unit, such as `NetworkManager.service` or `connman.service`; the unit must be present in the collected service list.
+- `DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE` asserts that unit\u2019s `ActiveState` (for example `active` or `inactive`). It defaults to `active` when an expected unit is supplied.
 
 Example on a target systemd host:
 
@@ -120,6 +122,24 @@ cargo test --test platform_live -- --nocapture
 ```
 
 Use the DNS owner that matches the host's real configuration; do not copy the example value blindly. To validate manager-specific arrangements, run this test on separate hosts/VMs where each manager is actually configured. A passing test on one host proves only that host's observed arrangement, not every possible NetworkManager/systemd-resolved/ConnMan/openresolv combination. The test never rewrites `/etc/resolv.conf`, starts/stops services, or changes network settings.
+
+For a host that actually runs NetworkManager and uses its resolver file:
+
+```sh
+DEX_INSPECTOR_LIVE_VALIDATION=1 \
+DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=systemd \
+DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_UNIT=NetworkManager.service \
+DEX_INSPECTOR_EXPECT_NETWORK_MANAGER_STATE=active \
+DEX_INSPECTOR_EXPECT_DNS_OWNER=NetworkManager \
+cargo test --test platform_live -- --nocapture
+```
+
+Use the corresponding ConnMan unit and owner only on a host where ConnMan is
+actually running and owns the resolver arrangement. For openresolv, assert
+`DEX_INSPECTOR_EXPECT_DNS_OWNER=resolvconf/openresolv`; there may be no
+long-running network-manager unit to assert. These are host assertions, not
+synthetic fixture substitutions. The harness never starts, stops, or
+reconfigures the named manager.
 
 CI live smoke results (2026-12-26): Ubuntu 24.04.5 LTS VM passed with systemd and `systemd-resolved` detected; Alpine Linux v3.22 container passed with `not_detected` and `Unsupported` service discovery. The Alpine job checks the no-systemd degradation path, but it is deliberately not counted as validation on an actual Alpine/OpenRC host. The maintainer's separate Arch Linux live test also passed with all seven collectors complete and zero collection issues; DNS owner remained unknown because `/etc/resolv.conf` was a regular file without recognized ownership evidence.
 
@@ -133,6 +153,9 @@ CI live smoke results (2026-12-26): Ubuntu 24.04.5 LTS VM passed with systemd an
 - [x] Expand service-manager state, resolver target, policy-routing, tunnel-interface, and non-systemd fixtures.
 - [x] Add an opt-in disposable namespace integration test with cleanup and an explicit skip path.
 - [x] Expand missing/unreadable resolver file, empty-file, multi-nameserver, search-domain/options, and deduplication fixtures.
+- [x] Run detailed diagnostics against live snapshots and validate every emitted evidence reference against its source snapshot.
+- [x] Test imported legacy snapshots without `scope`: preserve safe DNS observations while suppressing host-wide route-absence findings.
+- [x] Document snapshot, report, comparison, and detailed-diagnostic schema evolution for downstream consumers.
 - [ ] Validate remaining manager-specific resolver arrangements on live hosts/VMs. `systemd-resolved` has passed on Ubuntu 24.04.5 LTS; NetworkManager, ConnMan, and openresolv still need hosts/VMs where each arrangement is actually active.
 - [x] Record an actual successful namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
 - [x] Live-test Arch Linux on the maintainer's host (2026-12-26; kernel `7.3.11-arch1-2`): all seven collectors complete, zero collection issues, systemd detected, and DNS ownership conservatively left `unknown` for a regular resolver file without recognized evidence.
