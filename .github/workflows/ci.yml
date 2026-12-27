@@ -95,6 +95,7 @@ jobs:
   manager-resolver-smoke:
     name: Resolver manager live smoke (${{ matrix.profile }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -141,11 +142,19 @@ jobs:
               sudo install -d /etc/connman
               printf '[General]\nNetworkInterfaceBlacklist=%s,lo\nResolvConf=/run/connman/resolv.conf\n' "$runner_interfaces" | sudo tee /etc/connman/main.conf >/dev/null
               sudo apt-get install --yes connman
-              sudo systemctl restart connman.service
-              sudo systemctl is-active --quiet connman.service
+              sudo systemctl --no-block restart connman.service
+              for attempt in {1..30}; do
+                sudo systemctl is-active --quiet connman.service && break
+                sleep 1
+              done
+              if ! sudo systemctl is-active --quiet connman.service; then
+                sudo systemctl status connman.service --no-pager || true
+                sudo journalctl -u connman.service --no-pager -n 80 || true
+                exit 1
+              fi
               service_id=""
               for attempt in {1..30}; do
-                service_id="$(sudo connmanctl services | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
+                service_id="$(timeout 10s sudo connmanctl services | awk '$NF ~ /^ethernet_.*_cable$/ { print $NF; exit }')"
                 [[ -n "$service_id" ]] && break
                 sleep 1
               done
@@ -154,8 +163,9 @@ jobs:
                 sudo journalctl -u connman.service --no-pager -n 80 || true
                 exit 1
               fi
-              sudo connmanctl config "$service_id" --ipv4 manual 192.0.2.10 255.255.255.0 192.0.2.1
-              sudo connmanctl config "$service_id" --nameservers 192.0.2.53
+              timeout 10s sudo connmanctl config "$service_id" --ipv4 manual 192.0.2.10 255.255.255.0 192.0.2.1
+              timeout 10s sudo connmanctl config "$service_id" --nameservers 192.0.2.53
+              timeout 10s sudo connmanctl connect "$service_id"
               resolver_file=/run/connman/resolv.conf
               expected_owner=ConnMan
               ;;
@@ -353,7 +363,7 @@ jobs:
             exit 1
           fi
           scp -P 2222 -i "$RUNNER_TEMP/alpine_openrc_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$RUNNER_TEMP/platform_live" dex-ci@127.0.0.1:/tmp/platform_live
-          ssh "${ssh_options[@]}" dex-ci@127.0.0.1 '
+          timeout 240s ssh "${ssh_options[@]}" dex-ci@127.0.0.1 '
             set -eu
             test -x /sbin/openrc
             test -d /run/openrc
@@ -361,7 +371,7 @@ jobs:
             DEX_INSPECTOR_LIVE_VALIDATION=1 \
             DEX_INSPECTOR_EXPECT_SERVICE_MANAGER=not_detected \
             DEX_INSPECTOR_EXPECT_INIT_SYSTEM=openrc \
-              /tmp/platform_live --exact records_live_platform_and_resolver_behavior --nocapture
+              timeout 180s /tmp/platform_live --exact records_live_platform_and_resolver_behavior --nocapture
           '
 
       - name: Stop the OpenRC VM
