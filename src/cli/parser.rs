@@ -158,5 +158,5 @@ pub fn help_text() -> &'static str {
     )
 }
 #[cfg(test)]
-#[path = "../../tests/unit/cli.rs"]
+#[path = "../../tests/unit/cli/parser.rs"]
 mod tests;

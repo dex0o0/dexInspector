@@ -143,7 +143,7 @@
 
 **Files:**
 - Create: `src/cli/mod.rs`, `src/cli/parser.rs`, `src/cli/render.rs`
-- Create: `tests/unit/cli.rs`, `tests/unit/render.rs`
+- Create: `tests/unit/cli/parser.rs`, `tests/unit/cli/render.rs`
 - Modify: `src/main.rs`
 - Remove after migration: `src/cli.rs`, `src/render.rs`
 
@@ -151,7 +151,7 @@
 - Preserve the CLI command variants, `parse`, `help_text`, `print_report`, `print_route_explanation`, and `print_findings` behavior.
 - Keep the CLI private to the binary crate; do not add CLI modules to the library's public API.
 
-- [ ] Step 1: Move parser and renderer test modules unchanged to `tests/unit/cli.rs` and `tests/unit/render.rs`, attached to their respective child modules.
+- [ ] Step 1: Move parser and renderer test modules unchanged to `tests/unit/cli/parser.rs` and `tests/unit/cli/render.rs`, attached to their respective child modules.
 - [ ] Step 2: Move parsing and help-text code into `cli/parser.rs`; move terminal output functions into `cli/render.rs`.
 - [ ] Step 3: Add `cli/mod.rs` as the private facade and update `main.rs` to use `cli::render` without changing command dispatch.
 - [ ] Step 4: Run `cargo test --all-targets`; expect option validation, route parsing, and text formatting tests to pass unchanged.
@@ -162,14 +162,14 @@
 
 **Files:**
 - Create: `gui/src/app/mod.rs`, `state.rs`, `actions.rs`, `widgets.rs`, `views.rs`
-- Create: `tests/unit/gui_app.rs`
+- Create: `tests/unit/gui/app.rs`
 - Remove after migration: `gui/src/app.rs`
 
 **Interfaces:**
 - Preserve `app::activate` and the existing GTK application startup behavior.
 - Keep state and helpers private to the GUI crate; use `pub(super)` only for sibling-module sharing.
 
-- [ ] Step 1: Move the existing GUI test unchanged to `tests/unit/gui_app.rs`; attach it from `app/mod.rs` with `#[path = "../../../tests/unit/gui_app.rs"]`.
+- [ ] Step 1: Move the existing GUI test unchanged to `tests/unit/gui/app.rs`; attach it from `app/mod.rs` with `#[path = "../../../tests/unit/gui/app.rs"]`.
 - [ ] Step 2: Move `UiState` and `ReportViews` to `state.rs`; GTK event callbacks to `actions.rs`; reusable widget helpers to `widgets.rs`; report rendering and finding formatting to `views.rs`.
 - [ ] Step 3: Keep `activate` in `app/mod.rs` and update imports/sibling visibility without changing widget hierarchy or text.
 - [ ] Step 4: Run `cargo test --manifest-path gui/Cargo.toml --all-targets`; expect the finding-formatting test to pass unchanged.

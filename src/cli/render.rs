@@ -302,5 +302,5 @@ fn display_option<T: ToString>(value: Option<T>) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 #[cfg(test)]
-#[path = "../../tests/unit/render.rs"]
+#[path = "../../tests/unit/cli/render.rs"]
 mod tests;

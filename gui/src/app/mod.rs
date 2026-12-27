@@ -148,5 +148,5 @@ pub fn activate(application: &Application) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/gui_app.rs"]
+#[path = "../../../tests/unit/gui/app.rs"]
 mod tests;

@@ -42,7 +42,7 @@ The root Rust crate is organized by responsibility rather than keeping unrelated
 - `src/cli/` groups argument parsing and terminal rendering. The CLI remains private to the binary.
 - `gui/src/app/` separates GTK application state, actions, widgets, and report views.
 
-Unit-test bodies are kept under `tests/unit/` and included by their owning source modules with explicit `#[path]` declarations. This keeps tests close to the module's visibility boundary while removing hundreds of test lines from production files. The existing top-level integration tests, such as `tests/public_api.rs`, `tests/platform_live.rs`, and `tests/netns.rs`, remain independent integration-test targets.
+Unit-test bodies are kept under `tests/unit/` and included by their owning source modules with explicit `#[path]` declarations. CLI tests are grouped under `tests/unit/cli/` (`parser.rs` and `render.rs`), while GTK tests are grouped under `tests/unit/gui/` (`app.rs`). Other module-level unit tests remain directly under `tests/unit/`. This keeps tests close to the module's visibility boundary while removing test bodies from production files. The existing top-level integration tests, such as `tests/public_api.rs`, `tests/platform_live.rs`, and `tests/netns.rs`, remain independent integration-test targets.
 
 ## Package boundaries
 

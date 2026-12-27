@@ -104,7 +104,7 @@ gui/
       views.rs
 ```
 
-The existing top-level integration-test files remain in place. Files under `tests/unit/` are loaded as `#[cfg(test)]` child modules from their owning source modules using `#[path]`, so they retain access to private implementation details while their contents live outside `src/`. The GUI unit tests use the same arrangement from the GUI crate. The nested `tests/unit/` files are not independent Cargo integration-test targets.
+The existing top-level integration-test files remain in place. Files under `tests/unit/` are loaded as `#[cfg(test)]` child modules from their owning source modules using `#[path]`, so they retain access to private implementation details while their contents live outside `src/`. CLI tests are grouped in `tests/unit/cli/` (`parser.rs` and `render.rs`); GUI unit tests are grouped in `tests/unit/gui/` (`app.rs`) and use the same arrangement from the GUI crate. The nested `tests/unit/` files are not independent Cargo integration-test targets.
 
 ## Module responsibilities
 
@@ -119,7 +119,7 @@ The existing top-level integration-test files remain in place. Files under `test
 
 ## Test organization and visibility
 
-All embedded test modules currently found in `api.rs`, `collectors.rs`, `comparison.rs`, `detailed_diagnostics.rs`, `diagnostics.rs`, `discovery.rs`, `engine.rs`, `platform.rs`, `cli.rs`, `render.rs`, and `gui/src/app.rs` move into the corresponding `tests/unit/*.rs` file. The source module keeps only a small `#[cfg(test)]` path declaration. The declaration must be nested inside the module it tests, preserving the existing unit-test relationship and private access.
+All embedded test modules currently found in `api.rs`, `collectors.rs`, `comparison.rs`, `detailed_diagnostics.rs`, `diagnostics.rs`, `discovery.rs`, `engine.rs`, `platform.rs`, `cli.rs`, `render.rs`, and `gui/src/app.rs` move into dedicated files under `tests/unit/`; CLI tests are placed in `tests/unit/cli/` and GUI tests in `tests/unit/gui/`. The source module keeps only a small `#[cfg(test)]` path declaration. The declaration must be nested inside the module it tests, preserving the existing unit-test relationship and private access.
 
 Existing integration tests (`tests/netns.rs`, `tests/platform_live.rs`, and `tests/public_api.rs`) remain integration tests and are not moved into `tests/unit/`.
 
