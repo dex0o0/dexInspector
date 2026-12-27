@@ -64,7 +64,7 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 
 ## Core D — Diagnostic coverage and platform validation
 
-**Status: implementation complete; cross-manager and non-systemd host validation remain in progress.** The detailed snapshot-diagnosis API covers all four existing rule codes. Request scope, per-issue provenance, confidence, field-value validation, the rule catalog, resolver read-failure/multi-entry fixtures, policy-rule action/IPv6 fixtures, and an opt-in disposable namespace integration harness are implemented. The privileged namespace integration now passes on the maintainer's Arch Linux host (2026-12-26). The live harness passed on Ubuntu 24.04.5 LTS (systemd + systemd-resolved) and in an Alpine 3.22 no-systemd container. The Arch namespace test is also recorded as passed. NetworkManager, ConnMan, and openresolv live resolver hosts plus a real Alpine/OpenRC VM/host remain open.
+**Status: diagnostic implementation and most live-validation gates are complete; ConnMan resolver validation remains open.** The harness evaluates detailed findings against real snapshots, validates every emitted evidence reference, and can assert expected init-system, service-manager unit state, and resolver ownership. Live checks passed on Arch Linux, Ubuntu 24.04.5 LTS with `systemd-resolved`, an active NetworkManager resolver profile, openresolv 3.17.4, and an Alpine Linux v3.22.2 OpenRC guest VM. The Alpine v3.22 container smoke remains a separate no-systemd degradation check. NetworkManager/openresolv profiles are isolated manager smoke tests on an Ubuntu CI host rather than a claim of full native distribution coverage. ConnMan remains the only manager-specific live resolver profile outstanding.
 
 - [x] Inventory current diagnostic rules and publish the rule catalog with stable code, intent, severity, confidence criteria, required collectors, evidence paths, exclusions, and limitations.
 - [x] Add additive structured findings for `DNS001`, `ROUTE001-IPV4`, `ROUTE001-IPV6`, and `INSPECT001`; preserve the legacy `Finding` and compatibility entry points.
@@ -77,10 +77,12 @@ Core A, Core B, and Core C are implemented on `master`. The immediate engineerin
 - [x] Add fixtures for service-manager active/inactive/missing states, known resolver manager targets, full policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
 - [x] Add an opt-in Linux integration test using a disposable network namespace and an isolated dummy interface/address/default route; host routes and DNS are not modified.
 - [x] Expand resolver fixtures for empty, missing, unreadable, and multi-nameserver files, including search-domain/options parsing and deduplication.
-- [ ] Validate manager-specific resolver arrangements on live NetworkManager, ConnMan, and openresolv hosts. `systemd-resolved` has passed on Ubuntu 24.04.5 LTS; the generic harness is implemented for the remaining arrangements.
+- [x] Validate a live NetworkManager resolver profile with the unit active and owner identified at high confidence on Ubuntu 24.04.5 CI (2026-12-27).
+- [x] Validate a live openresolv 3.17.4 resolver profile and owner at high confidence on Ubuntu 24.04.5 CI (2026-12-27).
+- [ ] Validate a live ConnMan resolver profile with `connman.service` active and its generated resolver file; this remains open.
 - [x] Record a successful privileged namespace integration run on the maintainer's Arch Linux host (2026-12-26; 1 passed, 0 failed).
 - [x] Record a successful Ubuntu 24.04.5 LTS systemd-VM smoke run in CI (2026-12-26; all seven collectors complete; `systemd-resolved` detected).
-- [ ] Validate a real non-systemd/OpenRC VM or host before claiming non-systemd platform support. Alpine Linux v3.22 container smoke passed (2026-12-26), but does not satisfy this live-host item.
+- [x] Validate a real non-systemd/OpenRC VM: Alpine Linux v3.22.2 QEMU guest passed on 2026-12-27 (`init_system=openrc`, kernel `6.12.51-0-virt`, 1 live test passed). Keep the Alpine 3.22 container smoke as a separate check.
 - [x] Document the tested matrix, prerequisites, and limitations in `docs/validation/core-d-validation.md`; append live CI/host results as they pass.
 
 **Exit gate:** every emitted high-confidence finding has direct, complete, unambiguous evidence; rules with incomplete prerequisites are suppressed or explicitly indeterminate; fixture and integration coverage passes for every environment listed as validated. See [Core D validation plan](docs/validation/core-d-validation.md) and the [documentation index](docs/README.md).
@@ -198,7 +200,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 5 — Read-only network diagnostics
 
-**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D adds detailed evidence-linked findings, explicit confidence, request scope, issue provenance, expanded fixtures, and isolated namespace integration. The Arch namespace run and Arch/Ubuntu live platform tests have passed; Alpine's no-systemd container smoke test has passed. NetworkManager, ConnMan, and openresolv live resolver arrangements plus a real OpenRC host/VM remain.**
+**Status: baseline rule engine, CLI command, and GTK4 Diagnostics view implemented; Core D adds detailed evidence-linked findings, explicit confidence, request scope, issue provenance, expanded fixtures, and isolated namespace integration. Arch namespace/live tests, Ubuntu systemd-resolved, NetworkManager and openresolv resolver profiles, and an Alpine OpenRC VM have passed. ConnMan live resolver validation remains outstanding.**
 
 - [x] Add a pure <code>diagnose(&Report)</code> API that analyzes an existing snapshot without new system calls.
 - [x] Add stable finding codes, severity, summary, evidence, and a suggested next step.
@@ -208,9 +210,9 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 - [x] Add the <code>diagnose</code> CLI command with text and JSON output.
 - [ ] Expand rules only when the available evidence supports low-false-positive conclusions.
 - [x] Add parser/model fixtures for NetworkManager/systemd unit state, resolver-manager target families, policy-routing selectors, tunnel-style interfaces/routes, and non-systemd service discovery.
-- [ ] Validate manager-specific resolver behavior on additional live hosts; resolver-file edge-case fixtures are already implemented.
+- [ ] Validate manager-specific resolver behavior on additional live hosts; resolver-file edge-case fixtures are already implemented and the opt-in harness can assert the active unit and detected resolver owner.
 - [x] Present findings in the GTK4 Diagnostics view, including evidence and confidence limitations.
-- [ ] Add diagnostic schema/versioning guidance for downstream library consumers.
+- [x] Add diagnostic schema/versioning guidance for downstream library consumers in `docs/api/snapshot-schema.md`.
 
 **Exit criteria:** every finding has a stable code, traceable evidence, a cautious recommendation, and tests that cover normal and ambiguous configurations. Diagnostics remain read-only.
 

@@ -1,6 +1,6 @@
 # DexInspector Core Design
 
-**Status: Core A–C are implemented; Core D's diagnostic implementation and primary validation harness are in place.** The detailed snapshot-diagnosis API covers DNS, IPv4/IPv6 route absence, and collection-quality findings with confidence, exact field-value references, request scope, and per-issue provenance. Live validation passed on the maintainer's Arch Linux host and an Ubuntu 24.04.5 LTS systemd VM. An Alpine 3.22 no-systemd container smoke test also passed, but a real OpenRC host/VM and live NetworkManager, ConnMan, and openresolv resolver arrangements remain open.
+**Status: Core A–C are implemented; Core D's diagnostic rules and validation harness are implemented, with additional host validation still open.** The live harness now runs detailed diagnostics against each live snapshot and validates every emitted evidence reference. It can also assert an expected network-manager unit and active state, alongside resolver ownership. Existing live results remain Arch Linux, Ubuntu 24.04.5 LTS with systemd-resolved, and an Alpine 3.22 no-systemd container; a real OpenRC host/VM and live NetworkManager, ConnMan, and openresolv resolver arrangements still require validation.
 
 **Core A:** typed request/result/error/status/event/cancellation contracts, versioned snapshots, provenance records, and validated JSON deserialization are implemented in `src/api/`.
 
