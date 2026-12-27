@@ -96,8 +96,8 @@ fn records_live_platform_and_resolver_behavior() {
     }
 
     if let Ok(expected_unit) = env::var(EXPECT_NETWORK_MANAGER_UNIT_ENV) {
-        let expected_state = env::var(EXPECT_NETWORK_MANAGER_STATE_ENV)
-            .unwrap_or_else(|_| "active".to_owned());
+        let expected_state =
+            env::var(EXPECT_NETWORK_MANAGER_STATE_ENV).unwrap_or_else(|_| "active".to_owned());
         let manager_unit = snapshot
             .report
             .network_services
@@ -136,14 +136,12 @@ fn records_live_platform_and_resolver_behavior() {
     let detailed_findings = diagnose_snapshot_detailed(snapshot)
         .expect("live snapshot should satisfy the detailed diagnostic input contract");
     for finding in &detailed_findings {
-        finding
-            .validate_against(snapshot)
-            .unwrap_or_else(|error| {
-                panic!(
-                    "live detailed finding '{}' did not validate against its source snapshot: {}",
-                    finding.code, error
-                )
-            });
+        finding.validate_against(snapshot).unwrap_or_else(|error| {
+            panic!(
+                "live detailed finding '{}' did not validate against its source snapshot: {}",
+                finding.code, error
+            )
+        });
     }
 
     let output = serde_json::json!({

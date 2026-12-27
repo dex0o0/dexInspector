@@ -676,7 +676,6 @@ fn evidence_validation_rejects_dangling_and_wrong_collector_references() {
     ));
 }
 
-
 #[test]
 fn imported_legacy_snapshot_without_scope_suppresses_host_wide_route_findings() {
     let mut snapshot = fixture_snapshot();
