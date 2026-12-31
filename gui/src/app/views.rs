@@ -392,10 +392,10 @@ impl Default for DiagnosticFilters {
     }
 }
 
-pub(super) fn filter_detailed_findings<'a>(
-    findings: &'a [DetailedFinding],
+pub(super) fn filter_detailed_findings(
+    findings: &[DetailedFinding],
     filters: DiagnosticFilters,
-) -> Vec<&'a DetailedFinding> {
+) -> Vec<&DetailedFinding> {
     findings
         .iter()
         .filter(|finding| {
@@ -436,25 +436,34 @@ fn update_diagnostic_filter(
     }
 }
 
-fn connect_diagnostic_filter(
-    check: &CheckButton,
-    kind: DiagnosticFilterKind,
+#[derive(Clone)]
+struct DiagnosticFilterContext {
     filters: Rc<RefCell<DiagnosticFilters>>,
     findings: Rc<Vec<DetailedFinding>>,
     validation_errors: Rc<Vec<String>>,
     results_container: GtkBox,
     detail_container: GtkBox,
     evidence_records: Rc<Vec<Evidence>>,
+}
+
+fn connect_diagnostic_filter(
+    check: &CheckButton,
+    kind: DiagnosticFilterKind,
+    context: DiagnosticFilterContext,
 ) {
     check.connect_toggled(move |check| {
-        update_diagnostic_filter(&mut filters.borrow_mut(), kind, check.is_active());
+        update_diagnostic_filter(
+            &mut context.filters.borrow_mut(),
+            kind,
+            check.is_active(),
+        );
         render_diagnostic_findings(
-            &results_container,
-            &detail_container,
-            findings.as_ref(),
-            validation_errors.as_ref(),
-            *filters.borrow(),
-            evidence_records.as_ref(),
+            &context.results_container,
+            &context.detail_container,
+            context.findings.as_ref(),
+            context.validation_errors.as_ref(),
+            *context.filters.borrow(),
+            context.evidence_records.as_ref(),
         );
     });
 }
@@ -900,12 +909,14 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         connect_diagnostic_filter(
             &check,
             kind,
-            Rc::clone(&filter_state),
-            Rc::clone(&findings),
-            Rc::clone(&validation_errors),
-            state.views.diagnostics_findings.clone(),
-            state.views.diagnostics_detail.clone(),
-            Rc::clone(&evidence_records),
+            DiagnosticFilterContext {
+                filters: Rc::clone(&filter_state),
+                findings: Rc::clone(&findings),
+                validation_errors: Rc::clone(&validation_errors),
+                results_container: state.views.diagnostics_findings.clone(),
+                detail_container: state.views.diagnostics_detail.clone(),
+                evidence_records: Rc::clone(&evidence_records),
+            },
         );
     }
     state.views.diagnostics_filters.append(&severity_row);
@@ -928,12 +939,14 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         connect_diagnostic_filter(
             &check,
             kind,
-            Rc::clone(&filter_state),
-            Rc::clone(&findings),
-            Rc::clone(&validation_errors),
-            state.views.diagnostics_findings.clone(),
-            state.views.diagnostics_detail.clone(),
-            Rc::clone(&evidence_records),
+            DiagnosticFilterContext {
+                filters: Rc::clone(&filter_state),
+                findings: Rc::clone(&findings),
+                validation_errors: Rc::clone(&validation_errors),
+                results_container: state.views.diagnostics_findings.clone(),
+                detail_container: state.views.diagnostics_detail.clone(),
+                evidence_records: Rc::clone(&evidence_records),
+            },
         );
     }
     state.views.diagnostics_filters.append(&category_row);
