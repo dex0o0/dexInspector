@@ -1,6 +1,6 @@
 # DexInspector Roadmap
 
-DexInspector is a read-only Linux network inspection tool with a reusable Rust core, CLI, and optional native desktop frontend. The Core A–D inspection and diagnostic foundation is implemented; remaining Core D work is limited to explicitly deferred validation gaps and future edge-case coverage. The next priority is to review those gaps before beginning a substantial desktop UI/UX redesign. Every frontend must use the same engine and domain models.
+DexInspector is a read-only Linux network inspection tool with a reusable Rust core, CLI, and optional native desktop frontend. Core A–D and the supported live-validation matrix are implemented. ConnMan live resolver validation remains explicitly deferred, and sustained fuzz campaigns are still outstanding; neither changes the read-only guarantees of the current core. The GTK4 frontend is the next major development area, and every frontend must continue to use the same engine and domain models.
 
 ## Project principles
 
@@ -12,16 +12,17 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Execution order from the current baseline
 
-Core A–D are implemented on `master`. Core D's evidence validation, conservative rule behavior, fixture coverage, namespace integration, and recorded Arch/Ubuntu/Alpine OpenRC validation are in place. ConnMan's live resolver profile is explicitly deferred and excluded from CI; it is not represented as validated support. The GTK4 application remains a functional read-only prototype; a substantial visual or interaction redesign is the next major milestone after the remaining Core D edge-case review.
+Core A–D are implemented on `master` for the supported matrix. Evidence validation, conservative import, fixture coverage, namespace integration, and live Arch/Ubuntu/Alpine OpenRC checks are recorded. Isolated NetworkManager and openresolv resolver profiles pass in CI; ConnMan's live resolver profile remains explicitly deferred and excluded from the supported matrix. The snapshot-import fuzz target now has a bounded CI smoke run; sustained fuzz campaigns remain open. The GTK4 application is still a functional read-only prototype.
 
 1. **Core A — contracts:** typed requests, outcomes, issues, evidence provenance, versioned snapshots, lifecycle events, and cancellation.
 2. **Core B — collection engine:** seven independent collectors, a fakeable platform boundary, bounded no-shell Linux commands, deadlines, cancellation, and partial-result reporting.
 3. **Core C — interactive operations:** selected collectors, typed route selectors, ordered progress events, offline snapshot comparison, and offline snapshot diagnosis.
 4. **Core D — diagnostic confidence and platform validation:** structured evidence references, explicit confidence, rule contracts and fixtures, namespace/VM tests, and cross-distribution validation.
-5. **UI/UX redesign:** only after Core A–D are accepted, use the stable core API for progress, cancellation, evidence drill-down, and comparison views.
-6. **Network controller:** a separate future project; it is not part of the read-only core.
+5. **Arch desktop validation:** verify the GTK4 application and the published CLI/desktop binaries on the maintainer's Arch Linux system.
+6. **UI/UX redesign:** build on the stable core API for progress, cancellation, selective inspection, evidence drill-down, and snapshot comparison.
+7. **Network controller:** a separate future project; it is not part of the read-only core.
 
-**Current focus:** Core D design and implementation. No new diagnostic should be added just to increase rule count: it must have explicit prerequisites, evidence, confidence semantics, and fixtures for ambiguous or unavailable data.
+**Current focus:** validate the GTK4 frontend on Arch Linux, then proceed with the UI/UX redesign. Keep Core D follow-up work evidence-driven: run longer fuzz campaigns and preserve minimized failures as deterministic regression fixtures. Do not add diagnostics just to increase rule count; every new rule needs explicit prerequisites, evidence, confidence semantics, and fixtures for ambiguous or unavailable data.
 
 ## Interactive core implementation status
 
@@ -89,6 +90,7 @@ Core A–D are implemented on `master`. Core D's evidence validation, conservati
 - [x] Add a checked-in version-1 pre-scope snapshot fixture and verify conservative legacy import plus JSON round-trip behavior.
 - [x] Add dependency-free generated boundary and snapshot round-trip property tests for run identifiers and interface filters.
 - [x] Add an isolated libFuzzer target for arbitrary snapshot JSON import, validation, and detailed-finding evidence checks.
+- [x] Build the fuzz target and run a bounded 30-second snapshot-import smoke campaign in CI.
 - [ ] Run and record sustained fuzz campaigns; preserve minimized failures as deterministic regression fixtures.
 
 **Exit gate:** every emitted high-confidence finding has direct, complete, unambiguous evidence; rules with incomplete prerequisites are suppressed or explicitly indeterminate; fixture and integration coverage passes for every environment listed as validated. See [Core D validation plan](docs/validation/core-d-validation.md) and the [documentation index](docs/README.md).
