@@ -28,9 +28,9 @@ mod widgets;
 
 use actions::{cancel_snapshot, collector_selection_label, explain_destination, refresh_snapshot};
 use state::{ReportViews, UiState};
-use views::{render_snapshot, render_snapshot_comparison};
 #[cfg(test)]
 use views::{format_finding, format_snapshot_comparison, format_snapshot_metadata};
+use views::{render_snapshot, render_snapshot_comparison};
 use widgets::{add_page, append_body, append_empty, append_heading, clear, optional, page};
 
 pub fn activate(application: &Application) {
