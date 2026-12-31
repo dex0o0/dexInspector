@@ -74,8 +74,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     let addresses_collected = collector_has_data(snapshot, CollectorId::Addresses);
     let routes_collected = collector_has_data(snapshot, CollectorId::Routes);
     let policy_rules_collected = collector_has_data(snapshot, CollectorId::PolicyRules);
-    let dns_configuration_collected =
-        collector_has_data(snapshot, CollectorId::DnsConfiguration);
+    let dns_configuration_collected = collector_has_data(snapshot, CollectorId::DnsConfiguration);
     let dns_ownership_collected = collector_has_data(snapshot, CollectorId::DnsOwnership);
     let network_services_collected = collector_has_data(snapshot, CollectorId::NetworkServices);
     for container in [
@@ -282,7 +281,11 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     } else {
         append_empty(
             &state.views.services,
-            &collector_notice(snapshot, CollectorId::NetworkServices, "Network service state"),
+            &collector_notice(
+                snapshot,
+                CollectorId::NetworkServices,
+                "Network service state",
+            ),
         );
     }
 
@@ -335,7 +338,11 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     } else {
         append_empty(
             &state.views.services,
-            &collector_notice(snapshot, CollectorId::DnsOwnership, "DNS ownership evidence"),
+            &collector_notice(
+                snapshot,
+                CollectorId::DnsOwnership,
+                "DNS ownership evidence",
+            ),
         );
     }
 
