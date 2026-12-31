@@ -44,6 +44,9 @@ jobs:
       - name: Check GUI formatting
         run: cargo fmt --manifest-path gui/Cargo.toml --all -- --check
 
+      - name: Check fuzz target formatting
+        run: cargo fmt --manifest-path fuzz/Cargo.toml --all -- --check
+
       - name: Run core Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 

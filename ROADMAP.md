@@ -85,6 +85,12 @@ Core A–D are implemented on `master`. Core D's evidence validation, conservati
 - [x] Validate a real non-systemd/OpenRC VM: Alpine Linux v3.22.2 QEMU guest passed on 2026-12-27 (`init_system=openrc`, kernel `6.12.51-0-virt`, 1 live test passed). Keep the Alpine 3.22 container smoke as a separate check.
 - [x] Document the tested matrix, prerequisites, and limitations in `docs/validation/core-d-validation.md`; append live CI/host results as they pass.
 
+- [x] Restore Core D regression cases for contradictory collector summaries, inconsistent issue metadata, and invalid imported snapshot envelopes.
+- [x] Add a checked-in version-1 pre-scope snapshot fixture and verify conservative legacy import plus JSON round-trip behavior.
+- [x] Add dependency-free generated boundary and snapshot round-trip property tests for run identifiers and interface filters.
+- [x] Add an isolated libFuzzer target for arbitrary snapshot JSON import, validation, and detailed-finding evidence checks.
+- [ ] Run and record sustained fuzz campaigns; preserve minimized failures as deterministic regression fixtures.
+
 **Exit gate:** every emitted high-confidence finding has direct, complete, unambiguous evidence; rules with incomplete prerequisites are suppressed or explicitly indeterminate; fixture and integration coverage passes for every environment listed as validated. See [Core D validation plan](docs/validation/core-d-validation.md) and the [documentation index](docs/README.md).
 
 ## Baseline — CLI network inspection

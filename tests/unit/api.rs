@@ -238,27 +238,17 @@ fn snapshot_round_trips_through_json_and_validates() {
 
 #[test]
 fn older_snapshot_json_without_scope_remains_readable_as_unknown_scope() {
-    let snapshot = Snapshot {
-        scope: Some(SnapshotScope::default()),
-        metadata: SnapshotMetadata {
-            schema_version: SNAPSHOT_SCHEMA_VERSION,
-            run_id: RunId::new("legacy-scope").unwrap(),
-            started_at_unix_ms: 1,
-            completed_at_unix_ms: 2,
-            duration_ms: 1,
-        },
-        report: empty_report(),
-        collectors: Vec::new(),
-        issues: Vec::new(),
-        evidence: Vec::new(),
-    };
+    let encoded = include_str!("../fixtures/snapshots/v1_without_scope.json");
+    let decoded: Snapshot = serde_json::from_str(encoded).unwrap();
 
-    let mut value = serde_json::to_value(snapshot).unwrap();
-    value.as_object_mut().unwrap().remove("scope");
-    let decoded: Snapshot = serde_json::from_value(value).unwrap();
-
+    assert_eq!(decoded.metadata.schema_version, SNAPSHOT_SCHEMA_VERSION);
     assert_eq!(decoded.scope, None);
     decoded.validate().unwrap();
+
+    let round_tripped: Snapshot =
+        serde_json::from_slice(&serde_json::to_vec(&decoded).unwrap()).unwrap();
+    assert_eq!(round_tripped, decoded);
+    assert_eq!(round_tripped.scope, None);
 }
 
 #[test]
@@ -376,6 +366,86 @@ fn rejects_duplicate_collectors_in_snapshot() {
             CollectorId::Interfaces
         ))
     ));
+}
+
+#[test]
+fn generated_valid_identifiers_and_scopes_round_trip_through_snapshot_json() {
+    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+
+    for length in 1..=128 {
+        let run_id: String = (0..length)
+            .map(|index| ALPHABET[(index * 37 + length * 11) % ALPHABET.len()] as char)
+            .collect();
+        let interface_filter = if length % 2 == 0 {
+            let filter_len = (length % 15) + 1;
+            Some(
+                (0..filter_len)
+                    .map(|index| ALPHABET[(index * 13 + length) % 26] as char)
+                    .collect(),
+            )
+        } else {
+            None
+        };
+
+        let snapshot = Snapshot {
+            scope: Some(SnapshotScope { interface_filter }),
+            metadata: SnapshotMetadata {
+                schema_version: SNAPSHOT_SCHEMA_VERSION,
+                run_id: RunId::new(run_id).unwrap(),
+                started_at_unix_ms: length as u64,
+                completed_at_unix_ms: length as u64 + 1,
+                duration_ms: 1,
+            },
+            report: empty_report(),
+            collectors: Vec::new(),
+            issues: Vec::new(),
+            evidence: Vec::new(),
+        };
+
+        snapshot.validate().unwrap();
+        let encoded = serde_json::to_vec(&snapshot).unwrap();
+        let decoded: Snapshot = serde_json::from_slice(&encoded).unwrap();
+        decoded.validate().unwrap();
+        assert_eq!(decoded, snapshot);
+    }
+}
+
+#[test]
+fn generated_run_id_and_interface_filter_boundaries_are_rejected_consistently() {
+    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+
+    for length in 0..=132 {
+        let candidate: String = (0..length)
+            .map(|index| ALPHABET[(index * 19 + length) % ALPHABET.len()] as char)
+            .collect();
+        assert_eq!(
+            RunId::new(candidate).is_ok(),
+            (1..=128).contains(&length),
+            "unexpected RunId acceptance for length {length}"
+        );
+    }
+
+    for length in 0..=17 {
+        let scope = SnapshotScope {
+            interface_filter: Some("a".repeat(length)),
+        };
+        assert_eq!(
+            scope.validate().is_ok(),
+            (1..=15).contains(&length),
+            "unexpected interface-filter acceptance for length {length}"
+        );
+    }
+
+    for invalid in ["bad/name", "bad name", "bad\tname", "bad\0name"] {
+        assert!(
+            SnapshotScope {
+                interface_filter: Some(invalid.into()),
+            }
+            .validate()
+            .is_err(),
+            "invalid interface filter was accepted: {invalid:?}"
+        );
+    }
 }
 
 #[test]
