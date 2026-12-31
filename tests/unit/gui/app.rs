@@ -196,7 +196,6 @@ fn reports_unresolved_evidence_records_without_inventing_provenance() {
     assert!(rendered.contains("Referenced evidence record was not found in this snapshot."));
 }
 
-
 #[test]
 fn formats_snapshot_comparison_changes_and_omitted_coverage() {
     let comparison = SnapshotComparison {

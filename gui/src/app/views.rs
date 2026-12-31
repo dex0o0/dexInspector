@@ -97,7 +97,9 @@ pub(super) fn format_snapshot_comparison(comparison: &SnapshotComparison) -> Str
     )];
 
     if comparison.changes.is_empty() {
-        sections.push("No entity changes were observed in the comparable collector coverage.".into());
+        sections.push(
+            "No entity changes were observed in the comparable collector coverage.".into(),
+        );
     } else {
         sections.push("Changes:".into());
         sections.extend(comparison.changes.iter().map(|change| {
@@ -155,10 +157,9 @@ pub(super) fn render_snapshot_comparison(state: &mut UiState) {
         "Compares the two most recent snapshots retained in memory. Refresh again to create a new comparison; history is not persisted.",
     );
 
-    let (Some(before), Some(after)) = (
-        state.previous_snapshot.as_ref(),
-        state.snapshot.as_ref(),
-    ) else {
+    let (Some(before), Some(after)) =
+        (state.previous_snapshot.as_ref(), state.snapshot.as_ref())
+    else {
         append_empty(
             &state.views.comparison,
             "A second snapshot is required. Refresh once more after the first inspection completes.",
