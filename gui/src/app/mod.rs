@@ -11,8 +11,8 @@ use std::{
 use dex_inspector::{
     compare_snapshots, diagnose_snapshot_detailed, explain_route, model::FindingSeverity,
     CancellationToken, CollectorId, CollectorResult, CollectorSelection, CollectorState,
-    DetailedFinding, Evidence,
-    FindingCategory, FindingConfidence, InspectionError, InspectionEvent, InspectionOutcome,
+    DetailedFinding, Evidence, FindingCategory, FindingConfidence, InspectionError,
+    InspectionEvent, InspectionOutcome,
     InspectionRequest, InspectionResult, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
