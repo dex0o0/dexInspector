@@ -5,15 +5,40 @@ enum InspectionMessage {
     Finished(Box<Result<InspectionResult, InspectionError>>),
 }
 
+pub(super) fn request_for_collectors(selected: &BTreeSet<CollectorId>) -> InspectionRequest {
+    let collectors = if CollectorId::ALL
+        .iter()
+        .all(|collector| selected.contains(collector))
+    {
+        CollectorSelection::All
+    } else {
+        CollectorSelection::Only(selected.clone())
+    };
+
+    InspectionRequest {
+        collectors,
+        ..InspectionRequest::default()
+    }
+}
+
+pub(super) fn collector_selection_label(selected_count: usize) -> String {
+    if selected_count == CollectorId::ALL.len() {
+        "All collectors".into()
+    } else {
+        format!("{selected_count} of {} collectors", CollectorId::ALL.len())
+    }
+}
+
 pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
     let cancellation = CancellationToken::new();
-    {
+    let request = {
         let mut ui = state.borrow_mut();
         if ui.active_cancellation.is_some() {
             return;
         }
 
         button.set_sensitive(false);
+        ui.collector_menu.set_sensitive(false);
         ui.active_cancellation = Some(cancellation.clone());
         ui.progress.set_fraction(0.0);
         ui.progress.set_text(Some("0"));
@@ -23,7 +48,8 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
         ui.cancel_button.set_sensitive(true);
         ui.cancel_button.set_visible(true);
         ui.status.set_text("Inspecting network state…");
-    }
+        request_for_collectors(&ui.selected_collectors)
+    };
 
     let (sender, receiver) = mpsc::channel();
     let worker_cancellation = cancellation.clone();
@@ -32,7 +58,7 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
         .spawn(move || {
             let result = Inspector::linux().and_then(|inspector| {
                 inspector.run_with_observer(
-                    InspectionRequest::default(),
+                    request,
                     &worker_cancellation,
                     |event| {
                         let _ = sender.send(InspectionMessage::Event(event));
@@ -45,6 +71,7 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
     if let Err(error) = worker {
         let mut ui = state.borrow_mut();
         ui.active_cancellation = None;
+        ui.collector_menu.set_sensitive(true);
         ui.cancel_button.set_visible(false);
         ui.cancel_button.set_sensitive(true);
         ui.progress.set_visible(false);
@@ -155,6 +182,7 @@ fn finish_inspection(
 ) {
     let mut ui = state.borrow_mut();
     ui.active_cancellation = None;
+    ui.collector_menu.set_sensitive(true);
     ui.cancel_button.set_visible(false);
     ui.cancel_button.set_sensitive(true);
     ui.cancel_button.set_label("Cancel");

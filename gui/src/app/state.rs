@@ -12,6 +12,8 @@ pub(super) struct ReportViews {
 pub(super) struct UiState {
     pub(super) status: Label,
     pub(super) snapshot: Option<Snapshot>,
+    pub(super) selected_collectors: BTreeSet<CollectorId>,
+    pub(super) collector_menu: MenuButton,
     pub(super) active_cancellation: Option<CancellationToken>,
     pub(super) progress: ProgressBar,
     pub(super) progress_label: Label,

@@ -1,5 +1,6 @@
 use std::{
     cell::RefCell,
+    collections::BTreeSet,
     net::IpAddr,
     rc::Rc,
     sync::mpsc::{self, TryRecvError},
@@ -10,12 +11,14 @@ use std::{
 use dex_inspector::{
     diagnose_snapshot, explain_route,
     model::{Finding, FindingSeverity},
-    CancellationToken, InspectionError, InspectionEvent, InspectionOutcome, InspectionRequest,
+    CancellationToken, CollectorId, CollectorSelection, InspectionError, InspectionEvent,
+    InspectionOutcome, InspectionRequest,
     InspectionResult, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
-    glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, Entry, HeaderBar,
-    Label, Orientation, ProgressBar, ScrolledWindow, Stack, StackSidebar,
+    glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry,
+    HeaderBar, Label, MenuButton, Orientation, Popover, ProgressBar, ScrolledWindow, Stack,
+    StackSidebar,
 };
 
 mod actions;
@@ -23,7 +26,9 @@ mod state;
 mod views;
 mod widgets;
 
-use actions::{cancel_snapshot, explain_destination, refresh_snapshot};
+use actions::{
+    cancel_snapshot, collector_selection_label, explain_destination, refresh_snapshot,
+};
 use state::{ReportViews, UiState};
 use views::render_snapshot;
 #[cfg(test)]
@@ -41,6 +46,42 @@ pub fn activate(application: &Application) {
     let root = GtkBox::new(Orientation::Vertical, 0);
     let header = HeaderBar::new();
     header.set_title_widget(Some(&Label::new(Some("DexInspector"))));
+
+    let collector_menu = MenuButton::new();
+    collector_menu.set_label("All collectors");
+    collector_menu.set_tooltip_text(Some("Choose which read-only collectors to run"));
+
+    let collector_popover = Popover::new();
+    let collector_panel = GtkBox::new(Orientation::Vertical, 6);
+    collector_panel.set_margin_top(8);
+    collector_panel.set_margin_bottom(8);
+    collector_panel.set_margin_start(8);
+    collector_panel.set_margin_end(8);
+
+    let select_all_button = Button::with_label("Select all");
+    collector_panel.append(&select_all_button);
+
+    let collector_checks = [
+        (CollectorId::Interfaces, "Interfaces"),
+        (CollectorId::Addresses, "Addresses"),
+        (CollectorId::Routes, "Routes"),
+        (CollectorId::PolicyRules, "Policy rules"),
+        (CollectorId::DnsConfiguration, "DNS configuration"),
+        (CollectorId::DnsOwnership, "DNS ownership"),
+        (CollectorId::NetworkServices, "Network services"),
+    ]
+    .into_iter()
+    .map(|(collector, label)| {
+        let check = CheckButton::with_label(label);
+        check.set_active(true);
+        collector_panel.append(&check);
+        (collector, check)
+    })
+    .collect::<Vec<_>>();
+
+    collector_popover.set_child(Some(&collector_panel));
+    collector_menu.set_popover(Some(&collector_popover));
+    header.pack_start(&collector_menu);
 
     let refresh_button = Button::with_label("Refresh");
     refresh_button.set_tooltip_text(Some("Collect a new read-only network snapshot"));
@@ -140,6 +181,8 @@ pub fn activate(application: &Application) {
     let state = Rc::new(RefCell::new(UiState {
         status,
         snapshot: None,
+        selected_collectors: CollectorId::ALL.into_iter().collect(),
+        collector_menu: collector_menu.clone(),
         active_cancellation: None,
         progress,
         progress_label,
@@ -155,6 +198,41 @@ pub fn activate(application: &Application) {
         route_entry,
         route_result,
     }));
+
+    for (collector, check) in &collector_checks {
+        let selection_state = Rc::clone(&state);
+        let collector_menu = collector_menu.clone();
+        let collector = *collector;
+        check.connect_toggled(move |check| {
+            let mut ui = selection_state.borrow_mut();
+            if check.is_active() {
+                ui.selected_collectors.insert(collector);
+            } else if ui.selected_collectors.len() > 1 {
+                ui.selected_collectors.remove(&collector);
+            } else {
+                drop(ui);
+                check.set_active(true);
+                return;
+            }
+
+            collector_menu.set_label(&collector_selection_label(ui.selected_collectors.len()));
+        });
+    }
+
+    let all_checks = collector_checks
+        .iter()
+        .map(|(_, check)| check.clone())
+        .collect::<Vec<_>>();
+    let all_selection_state = Rc::clone(&state);
+    let all_collector_menu = collector_menu.clone();
+    select_all_button.connect_clicked(move |_| {
+        for check in &all_checks {
+            check.set_active(true);
+        }
+
+        let selected_count = all_selection_state.borrow().selected_collectors.len();
+        all_collector_menu.set_label(&collector_selection_label(selected_count));
+    });
 
     let refresh_state = Rc::clone(&state);
     refresh_button.connect_clicked(move |button| {

@@ -1,8 +1,15 @@
-use super::{actions::progress_fraction, format_finding, format_snapshot_metadata};
+use super::{
+    actions::{
+        collector_selection_label, progress_fraction, request_for_collectors,
+    },
+    format_finding, format_snapshot_metadata,
+};
 use dex_inspector::{
     model::{Finding, FindingSeverity},
-    RunId, SnapshotMetadata, SnapshotScope,
+    CollectorId, CollectorSelection, RequestValidationError, RunId, SnapshotMetadata,
+    SnapshotScope,
 };
+use std::collections::BTreeSet;
 
 #[test]
 fn formats_finding_code_severity_evidence_and_recommendation() {
@@ -45,6 +52,34 @@ fn formats_snapshot_metadata_without_inventing_unknown_scope() {
         }),
     );
     assert!(unfiltered_scope.contains("all interfaces"));
+}
+
+#[test]
+fn builds_valid_all_and_selective_collector_requests() {
+    let all = CollectorId::ALL.into_iter().collect::<BTreeSet<_>>();
+    let all_request = request_for_collectors(&all);
+
+    assert_eq!(all_request.collectors, CollectorSelection::All);
+    assert!(all_request.validate().is_ok());
+    assert_eq!(collector_selection_label(all.len()), "All collectors");
+
+    let selected = [CollectorId::Routes, CollectorId::DnsOwnership]
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    let selected_request = request_for_collectors(&selected);
+
+    assert_eq!(
+        selected_request.collectors,
+        CollectorSelection::Only(selected.clone())
+    );
+    assert!(selected_request.validate().is_ok());
+    assert_eq!(collector_selection_label(selected.len()), "2 of 7 collectors");
+
+    let empty_request = request_for_collectors(&BTreeSet::new());
+    assert_eq!(
+        empty_request.validate(),
+        Err(RequestValidationError::EmptyCollectorSelection)
+    );
 }
 
 #[test]
