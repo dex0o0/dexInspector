@@ -10,11 +10,12 @@ use std::{
 use dex_inspector::{
     diagnose_snapshot, explain_route,
     model::{Finding, FindingSeverity},
-    InspectionRequest, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
+    CancellationToken, InspectionError, InspectionEvent, InspectionOutcome, InspectionRequest,
+    InspectionResult, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, Entry, HeaderBar,
-    Label, Orientation, ScrolledWindow, Stack, StackSidebar,
+    Label, Orientation, ProgressBar, ScrolledWindow, Stack, StackSidebar,
 };
 
 mod actions;
@@ -22,7 +23,7 @@ mod state;
 mod views;
 mod widgets;
 
-use actions::{explain_destination, refresh_snapshot};
+use actions::{cancel_snapshot, explain_destination, refresh_snapshot};
 use state::{ReportViews, UiState};
 use views::render_snapshot;
 #[cfg(test)]
@@ -115,7 +116,22 @@ pub fn activate(application: &Application) {
     let status = Label::new(Some("Ready — no snapshot loaded yet."));
     status.set_xalign(0.0);
     status.set_hexpand(true);
+
+    let progress_label = Label::new(Some("Idle"));
+    progress_label.set_xalign(1.0);
+
+    let progress = ProgressBar::new();
+    progress.set_width_request(160);
+    progress.set_show_text(true);
+    progress.set_visible(false);
+
+    let cancel_button = Button::with_label("Cancel");
+    cancel_button.set_visible(false);
+
     footer.append(&status);
+    footer.append(&progress_label);
+    footer.append(&progress);
+    footer.append(&cancel_button);
     root.append(&footer);
 
     window.set_child(Some(&root));
@@ -124,6 +140,10 @@ pub fn activate(application: &Application) {
     let state = Rc::new(RefCell::new(UiState {
         status,
         snapshot: None,
+        active_cancellation: None,
+        progress,
+        progress_label,
+        cancel_button: cancel_button.clone(),
         views: ReportViews {
             overview,
             interfaces,
@@ -144,6 +164,11 @@ pub fn activate(application: &Application) {
     let route_state = Rc::clone(&state);
     route_button.connect_clicked(move |button| {
         explain_destination(Rc::clone(&route_state), button.clone());
+    });
+
+    let cancel_state = Rc::clone(&state);
+    cancel_button.connect_clicked(move |_| {
+        cancel_snapshot(Rc::clone(&cancel_state));
     });
 
     refresh_snapshot(state, refresh_button);

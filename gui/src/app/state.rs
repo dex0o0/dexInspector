@@ -12,6 +12,10 @@ pub(super) struct ReportViews {
 pub(super) struct UiState {
     pub(super) status: Label,
     pub(super) snapshot: Option<Snapshot>,
+    pub(super) active_cancellation: Option<CancellationToken>,
+    pub(super) progress: ProgressBar,
+    pub(super) progress_label: Label,
+    pub(super) cancel_button: Button,
     pub(super) views: ReportViews,
     pub(super) route_entry: Entry,
     pub(super) route_result: Label,
