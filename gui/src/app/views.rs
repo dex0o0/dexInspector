@@ -1,3 +1,6 @@
+#[cfg(test)]
+use dex_inspector::model::Finding;
+
 use super::*;
 
 pub(super) fn format_snapshot_metadata(
@@ -19,6 +22,94 @@ pub(super) fn format_snapshot_metadata(
         metadata.schema_version,
         metadata.duration_ms,
         scope_label
+    )
+}
+
+fn finding_category_label(category: FindingCategory) -> &'static str {
+    match category {
+        FindingCategory::Dns => "DNS",
+        FindingCategory::Routing => "Routing",
+        FindingCategory::CollectionQuality => "Collection quality",
+    }
+}
+
+fn finding_severity_label(severity: FindingSeverity) -> &'static str {
+    match severity {
+        FindingSeverity::Info => "Info",
+        FindingSeverity::Warning => "Warning",
+    }
+}
+
+fn finding_confidence_label(confidence: FindingConfidence) -> &'static str {
+    match confidence {
+        FindingConfidence::Low => "Low",
+        FindingConfidence::Medium => "Medium",
+        FindingConfidence::High => "High",
+    }
+}
+
+/// Render a detailed finding together with the provenance records it references.
+/// Missing records are reported explicitly rather than replaced with inferred data.
+pub(super) fn format_detailed_finding(
+    finding: &DetailedFinding,
+    evidence_records: &[Evidence],
+) -> String {
+    let evidence_details = finding
+        .evidence
+        .iter()
+        .map(|reference| {
+            let provenance = evidence_records
+                .iter()
+                .find(|record| record.id == reference.evidence_id);
+
+            let (source, subject, observed_at, description) = match provenance {
+                Some(record) => (
+                    format!("{:?}", record.source),
+                    record.subject.as_deref().unwrap_or("—").to_owned(),
+                    record
+                        .observed_at_unix_ms
+                        .map(|timestamp| timestamp.to_string())
+                        .unwrap_or_else(|| "not recorded".into()),
+                    record.description.as_str().to_owned(),
+                ),
+                None => (
+                    "unresolved".into(),
+                    "—".into(),
+                    "not recorded".into(),
+                    "Referenced evidence record was not found in this snapshot.".into(),
+                ),
+            };
+
+            format!(
+                "Evidence ID: {}\nCollector: {}\nField path: {}\nObserved value: {}\nSource: {}\nSubject: {}\nObserved at (Unix ms): {}\nDescription: {}",
+                reference.evidence_id,
+                reference.collector.as_str(),
+                reference.field_path,
+                reference.observed_value,
+                source,
+                subject,
+                observed_at,
+                description
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+
+    format!(
+        "Finding: {}\nCategory: {}\nSeverity: {}\nConfidence: {}\nSnapshot run: {}\n\nSummary:\n{}\n\nEvidence ({}):\n{}\n\nRecommended next step:\n{}",
+        finding.code,
+        finding_category_label(finding.category),
+        finding_severity_label(finding.severity),
+        finding_confidence_label(finding.confidence),
+        finding.snapshot_run_id.as_str(),
+        finding.summary,
+        finding.evidence.len(),
+        if evidence_details.is_empty() {
+            "No evidence references were provided."
+        } else {
+            &evidence_details
+        },
+        finding.recommendation
     )
 }
 
@@ -69,7 +160,7 @@ fn collector_notice(snapshot: &Snapshot, collector: CollectorId, section: &str) 
 
 pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     let report = &snapshot.report;
-    let findings = diagnose_snapshot(snapshot);
+    let findings = diagnose_snapshot_detailed(snapshot);
     let interfaces_collected = collector_has_data(snapshot, CollectorId::Interfaces);
     let addresses_collected = collector_has_data(snapshot, CollectorId::Addresses);
     let routes_collected = collector_has_data(snapshot, CollectorId::Routes);
@@ -83,7 +174,9 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         &state.views.routes,
         &state.views.policy_rules,
         &state.views.services,
-        &state.views.diagnostics,
+        &state.views.diagnostics_findings,
+        &state.views.diagnostics_detail,
+        &state.views.diagnostics_collection,
     ] {
         clear(container);
     }
@@ -346,33 +439,76 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         );
     }
 
-    append_heading(&state.views.diagnostics, "Network findings");
+    append_heading(&state.views.diagnostics_findings, "Network findings");
+    append_heading(&state.views.diagnostics_detail, "Finding details");
+    append_empty(
+        &state.views.diagnostics_detail,
+        "Select a finding to inspect its validated evidence and provenance.",
+    );
+
     match findings {
         Ok(findings) if findings.is_empty() => append_empty(
-            &state.views.diagnostics,
+            &state.views.diagnostics_findings,
             "No network findings were produced from the available evidence. This does not guarantee that every network path or service is working.",
         ),
         Ok(findings) => {
-            for finding in &findings {
-                append_body(&state.views.diagnostics, &format_finding(finding));
+            for finding in findings {
+                if let Err(error) = finding.validate_against(snapshot) {
+                    append_empty(
+                        &state.views.diagnostics_findings,
+                        &format!(
+                            "{} was not displayed because its evidence failed validation: {error}",
+                            finding.code
+                        ),
+                    );
+                    continue;
+                }
+
+                let button = Button::with_label(&format!(
+                    "[{}] {} — {}",
+                    finding_severity_label(finding.severity),
+                    finding.code,
+                    finding.title
+                ));
+                button.set_hexpand(true);
+
+                let detail_container = state.views.diagnostics_detail.clone();
+                let selected_finding = finding.clone();
+                let evidence_records = snapshot.evidence.clone();
+                button.connect_clicked(move |_| {
+                    clear(&detail_container);
+                    append_heading(
+                        &detail_container,
+                        &format!("{} — {}", selected_finding.code, selected_finding.title),
+                    );
+                    append_body(
+                        &detail_container,
+                        &format_detailed_finding(&selected_finding, &evidence_records),
+                    );
+                });
+
+                state.views.diagnostics_findings.append(&button);
             }
         }
         Err(error) => append_empty(
-            &state.views.diagnostics,
+            &state.views.diagnostics_findings,
             &format!("Snapshot validation prevented diagnostics: {error}"),
         ),
     }
 
-    append_heading(&state.views.diagnostics, "Collection diagnostics");
+    append_heading(
+        &state.views.diagnostics_collection,
+        "Collection diagnostics",
+    );
     if report.diagnostics.is_empty() {
         append_empty(
-            &state.views.diagnostics,
+            &state.views.diagnostics_collection,
             "No collection warnings were reported by the available inspection sources.",
         );
     }
     for diagnostic in &report.diagnostics {
         append_body(
-            &state.views.diagnostics,
+            &state.views.diagnostics_collection,
             &format!(
                 "{:?}  ·  {}\n{}",
                 diagnostic.severity, diagnostic.component, diagnostic.message
@@ -381,6 +517,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn format_finding(finding: &Finding) -> String {
     let severity = match finding.severity {
         FindingSeverity::Info => "INFO",

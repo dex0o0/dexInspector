@@ -218,14 +218,17 @@ fn finish_inspection(
                 &ui.views.routes,
                 &ui.views.policy_rules,
                 &ui.views.services,
-                &ui.views.diagnostics,
+                &ui.views.diagnostics_findings,
+                &ui.views.diagnostics_detail,
+                &ui.views.diagnostics_collection,
             ] {
                 clear(container);
             }
             append_heading(&ui.views.overview, "Inspection failed");
             let message = error.to_string();
             append_body(&ui.views.overview, &message);
-            append_body(&ui.views.diagnostics, &message);
+            append_heading(&ui.views.diagnostics_collection, "Inspection failed");
+            append_body(&ui.views.diagnostics_collection, &message);
             ui.status.set_text("Inspection failed.");
             ui.progress_label.set_text("Inspection failed");
         }

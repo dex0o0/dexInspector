@@ -22,7 +22,7 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 6. **UI/UX redesign:** build on the stable core API for progress, cancellation, selective inspection, evidence drill-down, and snapshot comparison.
 7. **Network controller:** a separate future project; it is not part of the read-only core.
 
-**Current focus:** expose the existing Core collector-selection contract in GTK4 without adding collection logic to the frontend. Keep validation in the shared InspectionRequest, preserve the full-inspection default, and prevent empty selections. Then add evidence drill-down and snapshot comparison while preserving the read-only guarantee.
+**Current focus:** add snapshot comparison to the GTK4 frontend using the existing offline SnapshotComparison API. Compare only entities with matching known scope and sufficient source coverage, and explain omissions when a reliable comparison is not possible. Preserve the read-only guarantee.
 
 ## Interactive core implementation status
 
@@ -171,7 +171,7 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 - [x] Connect the GTK refresh flow to the interactive Snapshot/Inspector API (PR #32, merged 2026-12-31).
 - [x] Add event-driven collector progress and cooperative cancellation to GTK refresh.
 - [x] Expose selective collector inspection in GTK4 using the shared CollectorSelection request contract.
-- [ ] Add evidence drill-down for structured findings and collection evidence.
+- [x] Add evidence drill-down for structured findings and collection evidence, including source IDs, field paths, observed values, and provenance details.
 - [ ] Add snapshot comparison in the GTK4 frontend.
 - [ ] Improve partial-data presentation and diagnostics filtering.
 - [ ] Add focused UI/helper tests where they provide value without requiring a display server.
