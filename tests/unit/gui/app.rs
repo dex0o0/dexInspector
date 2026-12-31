@@ -1,13 +1,14 @@
 use super::{
     actions::{collector_selection_label, progress_fraction, request_for_collectors},
-    format_finding, format_snapshot_metadata,
+    format_finding, format_snapshot_comparison, format_snapshot_metadata,
     views::{collector_summary, format_detailed_finding},
 };
 use dex_inspector::{
     model::{Finding, FindingSeverity},
     CollectorId, CollectorResult, CollectorSelection, CollectorState, DetailedFinding, Evidence,
     EvidenceSource, FindingCategory, FindingConfidence, FindingEvidenceRef, RequestValidationError,
-    RunId, SnapshotMetadata, SnapshotScope,
+    RunId, SnapshotChange, SnapshotChangeKind, SnapshotComparison, SnapshotComparisonOmission,
+    SnapshotComparisonOmissionReason, SnapshotEntity, SnapshotMetadata, SnapshotScope,
 };
 use std::collections::BTreeSet;
 
@@ -193,4 +194,39 @@ fn reports_unresolved_evidence_records_without_inventing_provenance() {
     assert!(rendered.contains("Evidence ID: missing-record"));
     assert!(rendered.contains("Source: unresolved"));
     assert!(rendered.contains("Referenced evidence record was not found in this snapshot."));
+}
+
+
+#[test]
+fn formats_snapshot_comparison_changes_and_omitted_coverage() {
+    let comparison = SnapshotComparison {
+        schema_version: 1,
+        before_run_id: RunId::new("before-run").unwrap(),
+        after_run_id: RunId::new("after-run").unwrap(),
+        changes: vec![SnapshotChange {
+            entity: SnapshotEntity::Route,
+            key: "ipv4|default|main|eth0".into(),
+            kind: SnapshotChangeKind::Modified,
+            before: None,
+            after: None,
+            before_evidence: vec!["collector-routes".into()],
+            after_evidence: vec!["collector-routes".into()],
+        }],
+        omitted_collectors: vec![SnapshotComparisonOmission {
+            collector: CollectorId::Interfaces,
+            before_state: Some(CollectorState::Complete),
+            after_state: Some(CollectorState::Complete),
+            reason: Some(SnapshotComparisonOmissionReason::RequestScopeMismatch),
+        }],
+    };
+
+    let rendered = format_snapshot_comparison(&comparison);
+
+    assert!(rendered.contains("Before run: before-run"));
+    assert!(rendered.contains("After run: after-run"));
+    assert!(rendered.contains("Changes: 1 total (0 added, 0 removed, 1 modified)"));
+    assert!(rendered.contains("Modified Route"));
+    assert!(rendered.contains("collector-routes"));
+    assert!(rendered.contains("interfaces"));
+    assert!(rendered.contains("Reason: request scopes differ"));
 }

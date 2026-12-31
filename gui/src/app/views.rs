@@ -25,6 +25,161 @@ pub(super) fn format_snapshot_metadata(
     )
 }
 
+
+
+fn comparison_entity_label(entity: SnapshotEntity) -> &'static str {
+    match entity {
+        SnapshotEntity::Interface => "Interface",
+        SnapshotEntity::InterfaceAddress => "Interface address",
+        SnapshotEntity::Route => "Route",
+        SnapshotEntity::PolicyRule => "Policy rule",
+        SnapshotEntity::DnsNameserver => "DNS nameserver",
+        SnapshotEntity::DnsSearchDomain => "DNS search domain",
+        SnapshotEntity::DnsOption => "DNS option",
+        SnapshotEntity::DnsOwnership => "DNS ownership",
+        SnapshotEntity::NetworkManager => "Network manager",
+        SnapshotEntity::RoutingHelper => "Routing helper",
+        SnapshotEntity::ResolverService => "Resolver service",
+    }
+}
+
+fn comparison_change_kind_label(kind: SnapshotChangeKind) -> &'static str {
+    match kind {
+        SnapshotChangeKind::Added => "Added",
+        SnapshotChangeKind::Removed => "Removed",
+        SnapshotChangeKind::Modified => "Modified",
+    }
+}
+
+fn comparison_omission_reason_label(
+    reason: Option<SnapshotComparisonOmissionReason>,
+) -> &'static str {
+    match reason {
+        Some(SnapshotComparisonOmissionReason::RequestScopeUnknown) => {
+            "request scope is unknown"
+        }
+        Some(SnapshotComparisonOmissionReason::RequestScopeMismatch) => {
+            "request scopes differ"
+        }
+        None => "collector did not complete in both snapshots",
+    }
+}
+
+fn comparison_value(value: Option<&serde_json::Value>) -> String {
+    value.map(ToString::to_string).unwrap_or_else(|| "—".into())
+}
+
+/// Format a comparison without hiding changes or incomplete collector coverage.
+pub(super) fn format_snapshot_comparison(comparison: &SnapshotComparison) -> String {
+    let added = comparison
+        .changes
+        .iter()
+        .filter(|change| change.kind == SnapshotChangeKind::Added)
+        .count();
+    let removed = comparison
+        .changes
+        .iter()
+        .filter(|change| change.kind == SnapshotChangeKind::Removed)
+        .count();
+    let modified = comparison
+        .changes
+        .iter()
+        .filter(|change| change.kind == SnapshotChangeKind::Modified)
+        .count();
+
+    let mut sections = vec![format!(
+        "Before run: {}\\nAfter run: {}\\nChanges: {} total ({} added, {} removed, {} modified)\\nOmitted collectors: {}",
+        comparison.before_run_id.as_str(),
+        comparison.after_run_id.as_str(),
+        comparison.changes.len(),
+        added,
+        removed,
+        modified,
+        comparison.omitted_collectors.len()
+    )];
+
+    if comparison.changes.is_empty() {
+        sections.push("No entity changes were observed in the comparable collector coverage.".into());
+    } else {
+        sections.push("Changes:".into());
+        sections.extend(comparison.changes.iter().map(|change| {
+            format!(
+                "{} {} — {}\\nBefore: {}\\nAfter: {}\\nBefore evidence: {}\\nAfter evidence: {}",
+                comparison_change_kind_label(change.kind),
+                comparison_entity_label(change.entity),
+                change.key,
+                comparison_value(change.before.as_ref()),
+                comparison_value(change.after.as_ref()),
+                if change.before_evidence.is_empty() {
+                    "—".into()
+                } else {
+                    change.before_evidence.join(", ")
+                },
+                if change.after_evidence.is_empty() {
+                    "—".into()
+                } else {
+                    change.after_evidence.join(", ")
+                }
+            )
+        }));
+    }
+
+    if comparison.omitted_collectors.is_empty() {
+        sections.push("Omitted coverage: none.".into());
+    } else {
+        sections.push("Omitted coverage:".into());
+        sections.extend(comparison.omitted_collectors.iter().map(|omission| {
+            format!(
+                "{}\\nBefore state: {}\\nAfter state: {}\\nReason: {}",
+                omission.collector.as_str(),
+                omission
+                    .before_state
+                    .map(|state| format!("{state:?}"))
+                    .unwrap_or_else(|| "not collected".into()),
+                omission
+                    .after_state
+                    .map(|state| format!("{state:?}"))
+                    .unwrap_or_else(|| "not collected".into()),
+                comparison_omission_reason_label(omission.reason)
+            )
+        }));
+    }
+
+    sections.join("\\n\\n")
+}
+
+/// Compare only the two snapshots retained by the GTK application.
+pub(super) fn render_snapshot_comparison(state: &mut UiState) {
+    clear(&state.views.comparison);
+    append_heading(&state.views.comparison, "Snapshot comparison");
+    append_body(
+        &state.views.comparison,
+        "Compares the two most recent snapshots retained in memory. Refresh again to create a new comparison; history is not persisted.",
+    );
+
+    let (Some(before), Some(after)) = (
+        state.previous_snapshot.as_ref(),
+        state.snapshot.as_ref(),
+    ) else {
+        append_empty(
+            &state.views.comparison,
+            "A second snapshot is required. Refresh once more after the first inspection completes.",
+        );
+        return;
+    };
+
+    match compare_snapshots(before, after) {
+        Ok(comparison) => append_body(
+            &state.views.comparison,
+            &format_snapshot_comparison(&comparison),
+        ),
+        Err(error) => append_empty(
+            &state.views.comparison,
+            &format!("Snapshots could not be compared: {error}"),
+        ),
+    }
+}
+
 fn finding_category_label(category: FindingCategory) -> &'static str {
     match category {
         FindingCategory::Dns => "DNS",

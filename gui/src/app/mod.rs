@@ -9,7 +9,8 @@ use std::{
 };
 
 use dex_inspector::{
-    diagnose_snapshot_detailed, explain_route, model::FindingSeverity, CancellationToken,
+    compare_snapshots, diagnose_snapshot_detailed, explain_route, model::FindingSeverity,
+    CancellationToken,
     CollectorId, CollectorResult, CollectorSelection, CollectorState, DetailedFinding, Evidence,
     FindingCategory, FindingConfidence, InspectionError, InspectionEvent, InspectionOutcome,
     InspectionRequest, InspectionResult, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
@@ -27,9 +28,9 @@ mod widgets;
 
 use actions::{cancel_snapshot, collector_selection_label, explain_destination, refresh_snapshot};
 use state::{ReportViews, UiState};
-use views::render_snapshot;
+use views::{render_snapshot, render_snapshot_comparison};
 #[cfg(test)]
-use views::{format_finding, format_snapshot_metadata};
+use views::{format_finding, format_snapshot_comparison, format_snapshot_metadata};
 use widgets::{add_page, append_body, append_empty, append_heading, clear, optional, page};
 
 pub fn activate(application: &Application) {
@@ -138,6 +139,7 @@ pub fn activate(application: &Application) {
 
     let policy_rules = page(&stack, "policy-rules", "Policy Rules");
     let services = page(&stack, "services", "Services & DNS");
+    let comparison = page(&stack, "comparison", "Comparison");
     let diagnostics = page(&stack, "diagnostics", "Diagnostics");
     let diagnostics_workspace = GtkBox::new(Orientation::Horizontal, 12);
     let diagnostics_findings = GtkBox::new(Orientation::Vertical, 8);
@@ -189,6 +191,7 @@ pub fn activate(application: &Application) {
     let state = Rc::new(RefCell::new(UiState {
         status,
         snapshot: None,
+        previous_snapshot: None,
         selected_collectors: CollectorId::ALL.into_iter().collect(),
         collector_menu: collector_menu.clone(),
         active_cancellation: None,
@@ -201,6 +204,7 @@ pub fn activate(application: &Application) {
             routes: route_list,
             policy_rules,
             services,
+            comparison,
             diagnostics_findings,
             diagnostics_detail,
             diagnostics_collection,

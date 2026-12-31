@@ -12,7 +12,7 @@ DexInspector is a read-only Linux network inspection tool with a reusable Rust c
 
 ## Execution order from the current baseline
 
-Core A–D are implemented on `master` for the supported matrix. Evidence validation, conservative import, fixture coverage, namespace integration, and live Arch/Ubuntu/Alpine OpenRC checks are recorded. Isolated NetworkManager and openresolv resolver profiles pass in CI; ConnMan's live resolver profile remains explicitly deferred and excluded from the supported matrix. The snapshot-import fuzz target now has a bounded CI smoke run; sustained fuzz campaigns remain open. The GTK4 application consumes the interactive Snapshot/Inspector API and supports event-driven progress/cancellation (PRs #32–#33, merged 2026-12-31); selective inspection is the active frontend task.
+Core A–D are implemented on `master` for the supported matrix. Evidence validation, conservative import, fixture coverage, namespace integration, and live Arch/Ubuntu/Alpine OpenRC checks are recorded. Isolated NetworkManager and openresolv resolver profiles pass in CI; ConnMan's live resolver profile remains explicitly deferred and excluded from the supported matrix. The snapshot-import fuzz target now has a bounded CI smoke run; sustained fuzz campaigns remain open. The GTK4 application consumes the interactive Snapshot/Inspector API and supports event-driven progress/cancellation (PRs #32–#33, merged 2026-12-31); selective inspection and evidence drill-down are implemented; GTK4 snapshot comparison is the current frontend milestone.
 
 1. **Core A — contracts:** typed requests, outcomes, issues, evidence provenance, versioned snapshots, lifecycle events, and cancellation.
 2. **Core B — collection engine:** seven independent collectors, a fakeable platform boundary, bounded no-shell Linux commands, deadlines, cancellation, and partial-result reporting.
@@ -22,7 +22,7 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 6. **UI/UX redesign:** build on the stable core API for progress, cancellation, selective inspection, evidence drill-down, and snapshot comparison.
 7. **Network controller:** a separate future project; it is not part of the read-only core.
 
-**Current focus:** add snapshot comparison to the GTK4 frontend using the existing offline SnapshotComparison API. Compare only entities with matching known scope and sufficient source coverage, and explain omissions when a reliable comparison is not possible. Preserve the read-only guarantee.
+**Current follow-up:** improve partial-data presentation and diagnostics filtering in the GTK4 frontend. Snapshot comparison uses the existing offline SnapshotComparison API, retains only the two most recent snapshots in memory, compares scope-sensitive entities only when request scopes match, and explains omitted collector coverage. Preserve the read-only guarantee.
 
 ## Interactive core implementation status
 
@@ -172,7 +172,7 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 - [x] Add event-driven collector progress and cooperative cancellation to GTK refresh.
 - [x] Expose selective collector inspection in GTK4 using the shared CollectorSelection request contract.
 - [x] Add evidence drill-down for structured findings and collection evidence, including source IDs, field paths, observed values, and provenance details.
-- [ ] Add snapshot comparison in the GTK4 frontend.
+- [x] Add snapshot comparison in the GTK4 frontend using the offline core API; compare the two most recent in-memory snapshots and explain omitted collector coverage.
 - [ ] Improve partial-data presentation and diagnostics filtering.
 - [ ] Add focused UI/helper tests where they provide value without requiring a display server.
 
