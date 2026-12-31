@@ -13,6 +13,7 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
             return;
         }
 
+        button.set_sensitive(false);
         ui.active_cancellation = Some(cancellation.clone());
         ui.progress.set_fraction(0.0);
         ui.progress.set_text(Some("0"));
@@ -80,7 +81,7 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
 
 pub(super) fn cancel_snapshot(state: Rc<RefCell<UiState>>) {
     let mut ui = state.borrow_mut();
-    if let Some(cancellation) = ui.active_cancellation.as_ref() {
+    if let Some(cancellation) = ui.active_cancellation.clone() {
         cancellation.cancel();
         ui.cancel_button.set_sensitive(false);
         ui.cancel_button.set_label("Cancelling…");
