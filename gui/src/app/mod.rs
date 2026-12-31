@@ -13,6 +13,7 @@ use dex_inspector::{
     CancellationToken, CollectorId, CollectorResult, CollectorSelection, CollectorState,
     DetailedFinding, Evidence, FindingCategory, FindingConfidence, InspectionError,
     InspectionEvent, InspectionOutcome, InspectionRequest, InspectionResult, Inspector, Snapshot,
+    SnapshotChangeKind, SnapshotComparison, SnapshotComparisonOmissionReason, SnapshotEntity,
     SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
