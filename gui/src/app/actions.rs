@@ -1,80 +1,209 @@
 use super::*;
 
+enum InspectionMessage {
+    Event(InspectionEvent),
+    Finished(Result<InspectionResult, InspectionError>),
+}
+
 pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
-    button.set_sensitive(false);
-    state.borrow().status.set_text("Inspecting network state…");
+    let cancellation = CancellationToken::new();
+    {
+        let mut ui = state.borrow_mut();
+        if ui.active_cancellation.is_some() {
+            return;
+        }
+
+        ui.active_cancellation = Some(cancellation.clone());
+        ui.progress.set_fraction(0.0);
+        ui.progress.set_text(Some("0"));
+        ui.progress.set_visible(true);
+        ui.progress_label.set_text("Starting inspection…");
+        ui.cancel_button.set_label("Cancel");
+        ui.cancel_button.set_sensitive(true);
+        ui.cancel_button.set_visible(true);
+        ui.status.set_text("Inspecting network state…");
+    }
 
     let (sender, receiver) = mpsc::channel();
+    let worker_cancellation = cancellation.clone();
     let worker = thread::Builder::new()
         .name("dex-inspector-refresh".into())
         .spawn(move || {
-            let result = Inspector::linux()
-                .and_then(|inspector| inspector.run(InspectionRequest::default()));
-            let _ = sender.send(result);
+            let result = Inspector::linux().and_then(|inspector| {
+                inspector.run_with_observer(
+                    InspectionRequest::default(),
+                    &worker_cancellation,
+                    |event| {
+                        let _ = sender.send(InspectionMessage::Event(event));
+                    },
+                )
+            });
+            let _ = sender.send(InspectionMessage::Finished(result));
         });
 
     if let Err(error) = worker {
+        let mut ui = state.borrow_mut();
+        ui.active_cancellation = None;
+        ui.cancel_button.set_visible(false);
+        ui.cancel_button.set_sensitive(true);
+        ui.progress.set_visible(false);
+        ui.progress_label.set_text("Idle");
         button.set_sensitive(true);
-        state
-            .borrow()
-            .status
+        ui.status
             .set_text(&format!("Could not start inspection worker: {error}"));
         return;
     }
 
-    glib::timeout_add_local(Duration::from_millis(80), move || {
+    glib::timeout_add_local(Duration::from_millis(50), move || loop {
         match receiver.try_recv() {
-            Ok(Ok(result)) => {
-                let outcome = result.outcome;
-                let snapshot = result.snapshot;
-                let schema_version = snapshot.metadata.schema_version;
-                let duration_ms = snapshot.metadata.duration_ms;
-                let mut ui = state.borrow_mut();
-                render_snapshot(&mut ui, &snapshot);
-                ui.snapshot = Some(snapshot);
-                let run_id = ui
-                    .snapshot
-                    .as_ref()
-                    .map(|current| current.metadata.run_id.as_str())
-                    .unwrap_or("unknown");
-                ui.status.set_text(&format!(
-                    "Snapshot updated — {outcome:?} — schema {schema_version} — run {run_id} — {duration_ms} ms"
-                ));
-                button.set_sensitive(true);
-                glib::ControlFlow::Break
+            Ok(InspectionMessage::Event(event)) => {
+                handle_inspection_event(&state, event);
             }
-            Ok(Err(error)) => {
-                let mut ui = state.borrow_mut();
-                ui.snapshot = None;
-                for container in [
-                    &ui.views.overview,
-                    &ui.views.interfaces,
-                    &ui.views.routes,
-                    &ui.views.policy_rules,
-                    &ui.views.services,
-                    &ui.views.diagnostics,
-                ] {
-                    clear(container);
-                }
-                append_heading(&ui.views.overview, "Inspection failed");
-                let message = error.to_string();
-                append_body(&ui.views.overview, &message);
-                append_body(&ui.views.diagnostics, &message);
-                ui.status.set_text("Inspection failed.");
-                button.set_sensitive(true);
-                glib::ControlFlow::Break
+            Ok(InspectionMessage::Finished(result)) => {
+                finish_inspection(&state, &button, result);
+                return glib::ControlFlow::Break;
             }
-            Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(TryRecvError::Empty) => return glib::ControlFlow::Continue,
             Err(TryRecvError::Disconnected) => {
-                state
-                    .borrow()
-                    .status
-                    .set_text("Inspection worker stopped unexpectedly.");
-                button.set_sensitive(true);
-                glib::ControlFlow::Break
+                finish_inspection(
+                    &state,
+                    &button,
+                    Err(InspectionError::Internal {
+                        message: "inspection worker stopped without returning a result".into(),
+                    }),
+                );
+                return glib::ControlFlow::Break;
             }
         }
     });
+}
+
+pub(super) fn cancel_snapshot(state: Rc<RefCell<UiState>>) {
+    let mut ui = state.borrow_mut();
+    if let Some(cancellation) = ui.active_cancellation.as_ref() {
+        cancellation.cancel();
+        ui.cancel_button.set_sensitive(false);
+        ui.cancel_button.set_label("Cancelling…");
+        ui.progress_label
+            .set_text("Cancellation requested; stopping the active collector…");
+        ui.status.set_text("Cancellation requested…");
+    }
+}
+
+pub(super) fn progress_fraction(completed: Option<u64>, total: Option<u64>) -> Option<f64> {
+    let (Some(completed), Some(total)) = (completed, total) else {
+        return None;
+    };
+    if total == 0 {
+        return None;
+    }
+
+    Some((completed.min(total) as f64 / total as f64).clamp(0.0, 1.0))
+}
+
+fn handle_inspection_event(state: &Rc<RefCell<UiState>>, event: InspectionEvent) {
+    let mut ui = state.borrow_mut();
+    match event {
+        InspectionEvent::RunStarted { collectors, .. } => {
+            ui.progress.set_fraction(0.0);
+            ui.progress.set_text(Some(&format!("0/{}", collectors.len())));
+            ui.progress_label
+                .set_text(&format!("Preparing {} collectors…", collectors.len()));
+        }
+        InspectionEvent::CollectorStarted { collector, .. } => {
+            ui.progress_label
+                .set_text(&format!("Collecting {}…", collector.as_str()));
+        }
+        InspectionEvent::CollectorProgress {
+            completed, total, ..
+        } => {
+            if let Some(fraction) = progress_fraction(completed, total) {
+                ui.progress.set_fraction(fraction);
+            }
+            let progress_text = match (completed, total) {
+                (Some(completed), Some(total)) => format!("{completed}/{total}"),
+                _ => "—".into(),
+            };
+            ui.progress.set_text(Some(&progress_text));
+            ui.progress_label
+                .set_text(&format!("{progress_text} collectors processed"));
+        }
+        InspectionEvent::IssueReported { issue, .. } => {
+            ui.progress_label
+                .set_text(&format!("{}: {}", issue.code, issue.message));
+        }
+        InspectionEvent::CollectorFinished { result, .. } => {
+            ui.progress_label.set_text(&format!(
+                "{}: {:?}",
+                result.collector.as_str(),
+                result.state
+            ));
+        }
+        InspectionEvent::RunFinished { outcome, .. } => {
+            ui.status
+                .set_text(&format!("Finalizing inspection — {outcome:?}…"));
+        }
+    }
+}
+
+fn finish_inspection(
+    state: &Rc<RefCell<UiState>>,
+    button: &Button,
+    result: Result<InspectionResult, InspectionError>,
+) {
+    let mut ui = state.borrow_mut();
+    ui.active_cancellation = None;
+    ui.cancel_button.set_visible(false);
+    ui.cancel_button.set_sensitive(true);
+    ui.cancel_button.set_label("Cancel");
+    button.set_sensitive(true);
+
+    match result {
+        Ok(result) => {
+            let outcome = result.outcome;
+            let snapshot = result.snapshot;
+            let schema_version = snapshot.metadata.schema_version;
+            let duration_ms = snapshot.metadata.duration_ms;
+            let run_id = snapshot.metadata.run_id.as_str().to_owned();
+
+            render_snapshot(&mut ui, &snapshot);
+            ui.snapshot = Some(snapshot);
+            ui.progress.set_fraction(1.0);
+
+            let status = match outcome {
+                InspectionOutcome::Complete => "Snapshot updated",
+                InspectionOutcome::Partial => "Snapshot updated with partial data",
+                InspectionOutcome::Cancelled => "Inspection cancelled — partial snapshot retained",
+            };
+            ui.status.set_text(&format!(
+                "{status} — schema {schema_version} — run {run_id} — {duration_ms} ms"
+            ));
+            ui.progress_label.set_text(match outcome {
+                InspectionOutcome::Complete => "Inspection complete",
+                InspectionOutcome::Partial => "Inspection complete with issues",
+                InspectionOutcome::Cancelled => "Cancelled; partial snapshot retained",
+            });
+        }
+        Err(error) => {
+            ui.snapshot = None;
+            for container in [
+                &ui.views.overview,
+                &ui.views.interfaces,
+                &ui.views.routes,
+                &ui.views.policy_rules,
+                &ui.views.services,
+                &ui.views.diagnostics,
+            ] {
+                clear(container);
+            }
+            append_heading(&ui.views.overview, "Inspection failed");
+            let message = error.to_string();
+            append_body(&ui.views.overview, &message);
+            append_body(&ui.views.diagnostics, &message);
+            ui.status.set_text("Inspection failed.");
+            ui.progress_label.set_text("Inspection failed");
+        }
+    }
 }
 
 pub(super) fn explain_destination(state: Rc<RefCell<UiState>>, button: Button) {

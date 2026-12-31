@@ -1,4 +1,4 @@
-use super::{format_finding, format_snapshot_metadata};
+use super::{actions::progress_fraction, format_finding, format_snapshot_metadata};
 use dex_inspector::{
     model::{Finding, FindingSeverity},
     RunId, SnapshotMetadata, SnapshotScope,
@@ -45,4 +45,13 @@ fn formats_snapshot_metadata_without_inventing_unknown_scope() {
         }),
     );
     assert!(unfiltered_scope.contains("all interfaces"));
+}
+
+
+#[test]
+fn maps_collector_progress_to_a_bounded_fraction() {
+    assert_eq!(progress_fraction(Some(1), Some(4)), Some(0.25));
+    assert_eq!(progress_fraction(Some(8), Some(4)), Some(1.0));
+    assert_eq!(progress_fraction(Some(0), Some(0)), None);
+    assert_eq!(progress_fraction(None, Some(4)), None);
 }
