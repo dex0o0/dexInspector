@@ -192,8 +192,10 @@ fn finish_inspection(
             let duration_ms = snapshot.metadata.duration_ms;
             let run_id = snapshot.metadata.run_id.as_str().to_owned();
 
+            ui.previous_snapshot = ui.snapshot.take();
             render_snapshot(&mut ui, &snapshot);
             ui.snapshot = Some(snapshot);
+            render_snapshot_comparison(&mut ui);
             ui.progress.set_fraction(1.0);
 
             let status = match outcome {
@@ -212,12 +214,14 @@ fn finish_inspection(
         }
         Err(error) => {
             ui.snapshot = None;
+            ui.previous_snapshot = None;
             for container in [
                 &ui.views.overview,
                 &ui.views.interfaces,
                 &ui.views.routes,
                 &ui.views.policy_rules,
                 &ui.views.services,
+                &ui.views.comparison,
                 &ui.views.diagnostics_findings,
                 &ui.views.diagnostics_detail,
                 &ui.views.diagnostics_collection,
