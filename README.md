@@ -24,7 +24,7 @@
 
 > **The idea is simple:** get a clear picture of your Linux network without changing the network itself.
 
-**Development status:** Core A, B, and C are implemented on `master`. Core D now includes a detailed, offline snapshot-diagnostics API for DNS, IPv4/IPv6 route absence, and collection quality. Findings carry explicit confidence and validated field-to-evidence references; request scope is retained so filtered or legacy snapshots cannot trigger host-wide route-absence claims. Resolver read-failure and multi-entry fixtures, full policy-rule action parsing fixtures, and an opt-in namespace integration harness are included. The privileged namespace test passed on the maintainer's Arch Linux host on 2026-12-26. The live platform/resolver harness now passes on Ubuntu 24.04.5 LTS with systemd-resolved and on an Alpine 3.22 no-systemd container. A real Alpine/OpenRC host and live NetworkManager, ConnMan, and openresolv resolver hosts remain to be validated. See the [roadmap](ROADMAP.md), [core design](docs/architecture/core-design.md), [diagnostic rule catalog](docs/diagnostics/diagnostic-rules.md), and [Core D validation plan](docs/validation/core-d-validation.md).
+**Development status:** Core A–D are implemented on `master` for the documented supported validation matrix. The evidence-linked diagnostics, conservative snapshot import, generated boundary tests, and isolated libFuzzer target are in place. Live validation has passed on the maintainer's Arch Linux host, an Ubuntu 24.04.5 LTS systemd VM, isolated NetworkManager and openresolv resolver profiles on Ubuntu CI, and an Alpine Linux 3.22.2 OpenRC VM; the separate Alpine 3.22 container smoke also passes. ConnMan live resolver validation remains explicitly deferred and is not claimed as supported. CI builds the snapshot-import fuzz target and runs a short bounded smoke campaign; sustained fuzz campaigns are still outstanding. The GTK4 app remains a functional read-only prototype, with Arch desktop validation and the planned UI/UX redesign still ahead. See the [roadmap](ROADMAP.md), [core design](docs/architecture/core-design.md), [diagnostic rule catalog](docs/diagnostics/diagnostic-rules.md), and [Core D validation plan](docs/validation/core-d-validation.md).
 
 DexInspector gathers interface, route, policy-routing, DNS, and service information into one structured report. It can ask the kernel which route it would use for a destination and run conservative, evidence-based checks against the collected snapshot — without adding routes, changing DNS, or touching firewall rules.
 
@@ -238,6 +238,16 @@ cargo clippy --manifest-path gui/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path gui/Cargo.toml --all-targets
 ```
 
+Run the snapshot-import fuzz target (requires a nightly toolchain and a C++11 compiler):
+
+```sh
+rustup toolchain install nightly --profile minimal --component rust-src
+cargo install --locked --version 0.12.0 cargo-fuzz
+cargo +nightly fuzz run snapshot_import -- -max_total_time=300 -max_len=262144
+```
+
+Pull-request CI builds the target and runs a separate 30-second smoke campaign. That check is useful for compile/runtime regressions but does not replace longer fuzz campaigns.
+
 Run the opt-in isolated kernel integration test (requires iproute2, non-interactive sudo, and network-namespace support):
 
 ```sh
@@ -261,11 +271,12 @@ Use the service manager and resolver owner that actually match the target. The t
 
 ## Project status
 
-- **Core A–C:** implemented on `master`; typed contracts, seven collectors, bounded Linux execution, cancellation, partial snapshots, selector-aware route queries, offline snapshot comparison, and offline snapshot diagnosis are available in the repository source.
-- **Core D:** detailed findings cover all four legacy rule codes with confidence and validated evidence references. The privileged namespace test passed on Arch Linux; live platform tests passed on Arch Linux and Ubuntu 24.04.5 LTS; Alpine 3.22 passed the no-systemd container smoke test. NetworkManager, ConnMan, and openresolv live resolver arrangements plus a real non-systemd/OpenRC host or VM remain open.
-- **Live platform validation:** the maintainer's Arch Linux run (kernel `7.3.11-arch1-2`) completed all seven collectors with zero collection issues. Its regular `/etc/resolv.conf` had two nameservers but no recognized ownership evidence, so `owner_hint` correctly remained `unknown`; the ownership collector still completed successfully. Ubuntu 24.04.5 LTS also passed on a systemd VM with `systemd-resolved` identified at high confidence. Alpine 3.22 passed as a no-systemd container smoke test, but that is not OpenRC host validation.
-- **CI:** GitHub Actions live platform smoke jobs passed on Ubuntu 24.04.5 (systemd VM, `systemd-resolved`) and Alpine 3.22 (no-systemd container). The Alpine container job is not a substitute for a live OpenRC host; the standard format/Clippy/core/GUI test job is tracked separately in PR CI.
-- **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented; substantial UI/UX redesign remains deferred until Core A–D exit gates are accepted.
+- **Core A–D:** implemented on `master` for the supported matrix. The shared core provides seven collectors, selector-aware route queries, partial-result/cancellation support, scope-aware snapshot comparison, and evidence-linked offline diagnostics.
+- **Core D validation:** the privileged namespace integration passed on the maintainer's Arch Linux host. Live platform validation passed on Arch Linux, an Ubuntu 24.04.5 LTS systemd VM, and an Alpine Linux 3.22.2 OpenRC VM. Isolated NetworkManager and openresolv resolver profiles also passed on Ubuntu CI. ConnMan live resolver validation remains deferred and excluded from the supported matrix.
+- **Live platform validation:** the maintainer's Arch Linux run (kernel `7.3.11-arch1-2`) completed all seven collectors with zero collection issues. Its regular `/etc/resolv.conf` had two nameservers but no recognized ownership evidence, so `owner_hint` correctly remained `unknown`; the ownership collector still completed successfully. Ubuntu 24.04.5 LTS passed with `systemd-resolved` identified at high confidence. Alpine 3.22.2 passed as a real OpenRC QEMU guest; a separate Alpine 3.22 container smoke remains useful for no-systemd degradation coverage.
+- **CI:** formatting, Clippy, core tests, Ubuntu systemd validation, isolated NetworkManager/openresolv checks, Alpine container smoke, and the Alpine OpenRC VM smoke all passed on the merged #29 revision. The snapshot-import fuzz target is now built and exercised by a bounded 30-second CI smoke job in this change.
+- **Fuzzing:** the snapshot-import libFuzzer target has a checked-in legacy snapshot seed. CI performs a short smoke campaign; sustained fuzz campaigns and any resulting minimized regression cases remain future work.
+- **GTK4 desktop app:** the read-only frontend and Diagnostics view are implemented. Runtime validation on the maintainer's Arch desktop and the larger UI/UX redesign remain outstanding.
 - **Tagged binaries and Rust library:** v0.1.0 is published for Linux x86_64 and on crates.io. That published version predates the current interactive-core and diagnostics APIs.
 - **Network controller:** not implemented. Any future configuration-changing controller remains separate from this read-only core and requires its own safety design.
 
