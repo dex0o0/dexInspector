@@ -11,6 +11,7 @@ pub(super) struct ReportViews {
 
 pub(super) struct UiState {
     pub(super) status: Label,
+    pub(super) snapshot: Option<Snapshot>,
     pub(super) views: ReportViews,
     pub(super) route_entry: Entry,
     pub(super) route_result: Label,

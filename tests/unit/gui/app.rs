@@ -1,5 +1,8 @@
-use super::format_finding;
-use dex_inspector::model::{Finding, FindingSeverity};
+use super::{format_finding, format_snapshot_metadata};
+use dex_inspector::{
+    model::{Finding, FindingSeverity},
+    RunId, SnapshotMetadata, SnapshotScope,
+};
 
 #[test]
 fn formats_finding_code_severity_evidence_and_recommendation() {
@@ -18,4 +21,28 @@ fn formats_finding_code_severity_evidence_and_recommendation() {
     assert!(rendered.contains("No nameserver entries were observed"));
     assert!(rendered.contains("Collected nameserver entries: 0"));
     assert!(rendered.contains("Review the active resolver manager."));
+}
+
+#[test]
+fn formats_snapshot_metadata_without_inventing_unknown_scope() {
+    let metadata = SnapshotMetadata {
+        schema_version: 1,
+        run_id: RunId::new("run-test-1").expect("test run ID is valid"),
+        started_at_unix_ms: 1_000,
+        completed_at_unix_ms: 1_250,
+        duration_ms: 250,
+    };
+
+    let unknown_scope = format_snapshot_metadata(&metadata, None);
+    assert!(unknown_scope.contains("run-test-1"));
+    assert!(unknown_scope.contains("250 ms"));
+    assert!(unknown_scope.contains("unknown legacy scope"));
+
+    let unfiltered_scope = format_snapshot_metadata(
+        &metadata,
+        Some(&SnapshotScope {
+            interface_filter: None,
+        }),
+    );
+    assert!(unfiltered_scope.contains("all interfaces"));
 }

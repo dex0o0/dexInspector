@@ -1,7 +1,30 @@
 use super::*;
 
-pub(super) fn render_report(state: &mut UiState, report: &Report) {
-    let findings = diagnose(report);
+pub(super) fn format_snapshot_metadata(
+    metadata: &SnapshotMetadata,
+    scope: Option<&SnapshotScope>,
+) -> String {
+    let scope_label = match scope {
+        Some(scope) => scope
+            .interface_filter
+            .as_deref()
+            .map(|interface| format!("interface {interface}"))
+            .unwrap_or_else(|| "all interfaces".into()),
+        None => "unknown legacy scope".into(),
+    };
+
+    format!(
+        "Run ID: {}\nSnapshot schema: {}\nDuration: {} ms\nScope: {}",
+        metadata.run_id.as_str(),
+        metadata.schema_version,
+        metadata.duration_ms,
+        scope_label
+    )
+}
+
+pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
+    let report = &snapshot.report;
+    let findings = diagnose_snapshot(snapshot);
     for container in [
         &state.views.overview,
         &state.views.interfaces,
@@ -17,13 +40,14 @@ pub(super) fn render_report(state: &mut UiState, report: &Report) {
     append_body(
         &state.views.overview,
         &format!(
-            "Generated at Unix time {}\nInterfaces: {}\nRoutes: {}\nPolicy rules: {}\nCollection warnings: {}\nNetwork findings: {}",
-            report.generated_at_unix,
+            "{}\nCollectors: {}\nStructured collection issues: {}\nEvidence records: {}\nInterfaces: {}\nRoutes: {}\nPolicy rules: {}",
+            format_snapshot_metadata(&snapshot.metadata, snapshot.scope.as_ref()),
+            snapshot.collectors.len(),
+            snapshot.issues.len(),
+            snapshot.evidence.len(),
             report.interfaces.len(),
             report.routes.len(),
-            report.policy_rules.len(),
-            report.diagnostics.len(),
-            findings.len()
+            report.policy_rules.len()
         ),
     );
     append_heading(&state.views.overview, "DNS ownership");
@@ -190,14 +214,20 @@ pub(super) fn render_report(state: &mut UiState, report: &Report) {
     );
 
     append_heading(&state.views.diagnostics, "Network findings");
-    if findings.is_empty() {
-        append_empty(
+    match findings {
+        Ok(findings) if findings.is_empty() => append_empty(
             &state.views.diagnostics,
             "No network findings were produced from the available evidence. This does not guarantee that every network path or service is working.",
-        );
-    }
-    for finding in &findings {
-        append_body(&state.views.diagnostics, &format_finding(finding));
+        ),
+        Ok(findings) => {
+            for finding in &findings {
+                append_body(&state.views.diagnostics, &format_finding(finding));
+            }
+        }
+        Err(error) => append_empty(
+            &state.views.diagnostics,
+            &format!("Snapshot validation prevented diagnostics: {error}"),
+        ),
     }
 
     append_heading(&state.views.diagnostics, "Collection diagnostics");
