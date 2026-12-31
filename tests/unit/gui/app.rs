@@ -1,11 +1,12 @@
 use super::{
     actions::{collector_selection_label, progress_fraction, request_for_collectors},
     format_finding, format_snapshot_metadata,
-    views::collector_summary,
+    views::{collector_summary, format_detailed_finding},
 };
 use dex_inspector::{
     model::{Finding, FindingSeverity},
-    CollectorId, CollectorResult, CollectorSelection, CollectorState, RequestValidationError,
+    CollectorId, CollectorResult, CollectorSelection, CollectorState, DetailedFinding, Evidence,
+    EvidenceSource, FindingCategory, FindingConfidence, FindingEvidenceRef, RequestValidationError,
     RunId, SnapshotMetadata, SnapshotScope,
 };
 use std::collections::BTreeSet;
@@ -123,4 +124,74 @@ fn maps_collector_progress_to_a_bounded_fraction() {
     assert_eq!(progress_fraction(Some(8), Some(4)), Some(1.0));
     assert_eq!(progress_fraction(Some(0), Some(0)), None);
     assert_eq!(progress_fraction(None, Some(4)), None);
+}
+
+
+#[test]
+fn formats_detailed_findings_with_resolved_evidence_provenance() {
+    let finding = DetailedFinding {
+        snapshot_run_id: RunId::new("evidence-drilldown-test").unwrap(),
+        code: "DNS001".into(),
+        category: FindingCategory::Dns,
+        severity: FindingSeverity::Info,
+        confidence: FindingConfidence::Medium,
+        title: "No nameserver entries were observed".into(),
+        summary: "The resolver source was read but contained no nameserver entries.".into(),
+        evidence: vec![FindingEvidenceRef {
+            evidence_id: "dns-config-record".into(),
+            collector: CollectorId::DnsConfiguration,
+            field_path: "report.dns.nameservers".into(),
+            observed_value: "[]".into(),
+        }],
+        recommendation: "Review the active resolver manager.".into(),
+    };
+    let evidence = [Evidence {
+        id: "dns-config-record".into(),
+        source: EvidenceSource::ResolvConf,
+        subject: Some("dns_configuration".into()),
+        observed_at_unix_ms: Some(1_234),
+        description: "Resolver configuration was read from /etc/resolv.conf.".into(),
+    }];
+
+    let rendered = format_detailed_finding(&finding, &evidence);
+
+    assert!(rendered.contains("Finding: DNS001"));
+    assert!(rendered.contains("Category: DNS"));
+    assert!(rendered.contains("Severity: Info"));
+    assert!(rendered.contains("Confidence: Medium"));
+    assert!(rendered.contains("Snapshot run: evidence-drilldown-test"));
+    assert!(rendered.contains("Evidence ID: dns-config-record"));
+    assert!(rendered.contains("Collector: dns_configuration"));
+    assert!(rendered.contains("Field path: report.dns.nameservers"));
+    assert!(rendered.contains("Observed value: []"));
+    assert!(rendered.contains("Source: ResolvConf"));
+    assert!(rendered.contains("Observed at (Unix ms): 1234"));
+    assert!(rendered.contains("Resolver configuration was read from /etc/resolv.conf."));
+    assert!(rendered.contains("Review the active resolver manager."));
+}
+
+#[test]
+fn reports_unresolved_evidence_records_without_inventing_provenance() {
+    let finding = DetailedFinding {
+        snapshot_run_id: RunId::new("missing-evidence-test").unwrap(),
+        code: "INSPECT001".into(),
+        category: FindingCategory::CollectionQuality,
+        severity: FindingSeverity::Warning,
+        confidence: FindingConfidence::High,
+        title: "Some inspection data may be incomplete".into(),
+        summary: "One collection-quality issue was reported.".into(),
+        evidence: vec![FindingEvidenceRef {
+            evidence_id: "missing-record".into(),
+            collector: CollectorId::Routes,
+            field_path: "issues[0]".into(),
+            observed_value: "ROUTES_FAILED".into(),
+        }],
+        recommendation: "Review the collection issue.".into(),
+    };
+
+    let rendered = format_detailed_finding(&finding, &[]);
+
+    assert!(rendered.contains("Evidence ID: missing-record"));
+    assert!(rendered.contains("Source: unresolved"));
+    assert!(rendered.contains("Referenced evidence record was not found in this snapshot."));
 }

@@ -9,9 +9,10 @@ use std::{
 };
 
 use dex_inspector::{
-    diagnose_snapshot, explain_route,
+    diagnose_snapshot_detailed, explain_route,
     model::{Finding, FindingSeverity},
     CancellationToken, CollectorId, CollectorResult, CollectorSelection, CollectorState,
+    DetailedFinding, Evidence, FindingCategory, FindingConfidence,
     InspectionError, InspectionEvent, InspectionOutcome, InspectionRequest, InspectionResult,
     Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
 };
@@ -140,6 +141,17 @@ pub fn activate(application: &Application) {
     let policy_rules = page(&stack, "policy-rules", "Policy Rules");
     let services = page(&stack, "services", "Services & DNS");
     let diagnostics = page(&stack, "diagnostics", "Diagnostics");
+    let diagnostics_workspace = GtkBox::new(Orientation::Horizontal, 12);
+    let diagnostics_findings = GtkBox::new(Orientation::Vertical, 8);
+    diagnostics_findings.set_size_request(280, -1);
+    let diagnostics_detail = GtkBox::new(Orientation::Vertical, 8);
+    diagnostics_detail.set_hexpand(true);
+    diagnostics_workspace.append(&diagnostics_findings);
+    diagnostics_workspace.append(&diagnostics_detail);
+    diagnostics.append(&diagnostics_workspace);
+
+    let diagnostics_collection = GtkBox::new(Orientation::Vertical, 8);
+    diagnostics.append(&diagnostics_collection);
 
     content.append(&sidebar);
     content.append(&stack);
@@ -191,7 +203,9 @@ pub fn activate(application: &Application) {
             routes: route_list,
             policy_rules,
             services,
-            diagnostics,
+            diagnostics_findings,
+            diagnostics_detail,
+            diagnostics_collection,
         },
         route_entry,
         route_result,
