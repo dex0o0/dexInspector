@@ -1,7 +1,5 @@
 use super::{
-    actions::{
-        collector_selection_label, progress_fraction, request_for_collectors,
-    },
+    actions::{collector_selection_label, progress_fraction, request_for_collectors},
     format_finding, format_snapshot_metadata,
     views::collector_summary,
 };
@@ -74,7 +72,10 @@ fn builds_valid_all_and_selective_collector_requests() {
         CollectorSelection::Only(selected.clone())
     );
     assert!(selected_request.validate().is_ok());
-    assert_eq!(collector_selection_label(selected.len()), "2 of 7 collectors");
+    assert_eq!(
+        collector_selection_label(selected.len()),
+        "2 of 7 collectors"
+    );
 
     let empty_request = request_for_collectors(&BTreeSet::new());
     assert_eq!(
