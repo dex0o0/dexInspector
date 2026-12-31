@@ -62,10 +62,8 @@ fn collector_has_data(snapshot: &Snapshot, collector: CollectorId) -> bool {
 
 fn collector_notice(snapshot: &Snapshot, collector: CollectorId, section: &str) -> String {
     match collector_state(snapshot, collector) {
-        None => format!("{section} were not selected for this inspection."),
-        Some(state) => {
-            format!("{section} are unavailable; collector state: {state:?}.")
-        }
+        None => format!("{section}: not collected in this inspection."),
+        Some(state) => format!("{section}: unavailable (collector state: {state:?})."),
     }
 }
 
