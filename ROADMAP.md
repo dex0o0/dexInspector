@@ -18,11 +18,11 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 2. **Core B — collection engine:** seven independent collectors, a fakeable platform boundary, bounded no-shell Linux commands, deadlines, cancellation, and partial-result reporting.
 3. **Core C — interactive operations:** selected collectors, typed route selectors, ordered progress events, offline snapshot comparison, and offline snapshot diagnosis.
 4. **Core D — diagnostic confidence and platform validation:** structured evidence references, explicit confidence, rule contracts and fixtures, namespace/VM tests, and cross-distribution validation.
-5. **Arch desktop validation:** verify the GTK4 application and the published CLI/desktop binaries on the maintainer's Arch Linux system.
+5. **Arch desktop validation:** GTK4 application build and runtime verified on the maintainer's Arch Linux desktop (2026-12-31); published release binaries remain to be checked.
 6. **UI/UX redesign:** build on the stable core API for progress, cancellation, selective inspection, evidence drill-down, and snapshot comparison.
 7. **Network controller:** a separate future project; it is not part of the read-only core.
 
-**Current focus:** validate the GTK4 frontend on Arch Linux, then proceed with the UI/UX redesign. Keep Core D follow-up work evidence-driven: run longer fuzz campaigns and preserve minimized failures as deterministic regression fixtures. Do not add diagnostics just to increase rule count; every new rule needs explicit prerequisites, evidence, confidence semantics, and fixtures for ambiguous or unavailable data.
+**Current focus:** restore regular CI build/test coverage for GTK4, then connect the frontend to the current Snapshot/Inspector API before the UI/UX redesign. Keep Core D follow-up work evidence-driven: run longer fuzz campaigns and preserve minimized failures as deterministic regression fixtures. Do not add diagnostics just to increase rule count; every new rule needs explicit prerequisites, evidence, confidence semantics, and fixtures for ambiguous or unavailable data.
 
 ## Interactive core implementation status
 
@@ -166,7 +166,7 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 - [x] Add GTK development dependencies and GUI checks to CI.
 
 ### Deferred until core completion
-- [ ] Validate build and runtime behavior on the maintainer's Arch Linux desktop.
+- [x] Validate build and runtime behavior on the maintainer's Arch Linux desktop (2026-12-31).
 - [ ] Redesign navigation, density, layout, and detailed interface/route exploration around the stable core API.
 - [ ] Add interactive progress, cancellation, selective inspection, evidence drill-down, and snapshot comparison.
 - [ ] Improve partial-data presentation and diagnostics filtering.
