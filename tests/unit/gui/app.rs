@@ -1,8 +1,14 @@
-use super::{actions::progress_fraction, format_finding, format_snapshot_metadata};
+use super::{
+    actions::{collector_selection_label, progress_fraction, request_for_collectors},
+    format_finding, format_snapshot_metadata,
+    views::collector_summary,
+};
 use dex_inspector::{
     model::{Finding, FindingSeverity},
+    CollectorId, CollectorResult, CollectorSelection, CollectorState, RequestValidationError,
     RunId, SnapshotMetadata, SnapshotScope,
 };
+use std::collections::BTreeSet;
 
 #[test]
 fn formats_finding_code_severity_evidence_and_recommendation() {
@@ -45,6 +51,70 @@ fn formats_snapshot_metadata_without_inventing_unknown_scope() {
         }),
     );
     assert!(unfiltered_scope.contains("all interfaces"));
+}
+
+#[test]
+fn builds_valid_all_and_selective_collector_requests() {
+    let all = CollectorId::ALL.into_iter().collect::<BTreeSet<_>>();
+    let all_request = request_for_collectors(&all);
+
+    assert_eq!(all_request.collectors, CollectorSelection::All);
+    assert!(all_request.validate().is_ok());
+    assert_eq!(collector_selection_label(all.len()), "All collectors");
+
+    let selected = [CollectorId::Routes, CollectorId::DnsOwnership]
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    let selected_request = request_for_collectors(&selected);
+
+    assert_eq!(
+        selected_request.collectors,
+        CollectorSelection::Only(selected.clone())
+    );
+    assert!(selected_request.validate().is_ok());
+    assert_eq!(
+        collector_selection_label(selected.len()),
+        "2 of 7 collectors"
+    );
+
+    let empty_request = request_for_collectors(&BTreeSet::new());
+    assert_eq!(
+        empty_request.validate(),
+        Err(RequestValidationError::EmptyCollectorSelection)
+    );
+}
+
+#[test]
+fn distinguishes_uncollected_unavailable_and_empty_sources() {
+    let selected_and_empty = [CollectorResult {
+        collector: CollectorId::Routes,
+        state: CollectorState::Complete,
+        started_at_unix_ms: None,
+        duration_ms: Some(1),
+        items_collected: Some(0),
+        issue_codes: Vec::new(),
+    }];
+    let failed = [CollectorResult {
+        collector: CollectorId::Routes,
+        state: CollectorState::Failed,
+        started_at_unix_ms: None,
+        duration_ms: None,
+        items_collected: None,
+        issue_codes: vec!["ROUTES_FAILED".into()],
+    }];
+
+    assert_eq!(
+        collector_summary(&selected_and_empty, &[CollectorId::Routes], 0),
+        "0"
+    );
+    assert_eq!(
+        collector_summary(&failed, &[CollectorId::Routes], 0),
+        "unavailable"
+    );
+    assert_eq!(
+        collector_summary(&[], &[CollectorId::Routes], 0),
+        "not collected"
+    );
 }
 
 #[test]

@@ -22,9 +22,61 @@ pub(super) fn format_snapshot_metadata(
     )
 }
 
+pub(super) fn collector_summary(
+    results: &[CollectorResult],
+    collectors: &[CollectorId],
+    item_count: usize,
+) -> String {
+    let states = results
+        .iter()
+        .filter(|result| collectors.contains(&result.collector))
+        .map(|result| result.state)
+        .collect::<Vec<_>>();
+
+    if states
+        .iter()
+        .any(|state| matches!(state, CollectorState::Complete | CollectorState::Partial))
+    {
+        item_count.to_string()
+    } else if states.is_empty() {
+        "not collected".into()
+    } else {
+        "unavailable".into()
+    }
+}
+
+fn collector_state(snapshot: &Snapshot, collector: CollectorId) -> Option<CollectorState> {
+    snapshot
+        .collectors
+        .iter()
+        .find(|result| result.collector == collector)
+        .map(|result| result.state)
+}
+
+fn collector_has_data(snapshot: &Snapshot, collector: CollectorId) -> bool {
+    matches!(
+        collector_state(snapshot, collector),
+        Some(CollectorState::Complete | CollectorState::Partial)
+    )
+}
+
+fn collector_notice(snapshot: &Snapshot, collector: CollectorId, section: &str) -> String {
+    match collector_state(snapshot, collector) {
+        None => format!("{section}: not collected in this inspection."),
+        Some(state) => format!("{section}: unavailable (collector state: {state:?})."),
+    }
+}
+
 pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     let report = &snapshot.report;
     let findings = diagnose_snapshot(snapshot);
+    let interfaces_collected = collector_has_data(snapshot, CollectorId::Interfaces);
+    let addresses_collected = collector_has_data(snapshot, CollectorId::Addresses);
+    let routes_collected = collector_has_data(snapshot, CollectorId::Routes);
+    let policy_rules_collected = collector_has_data(snapshot, CollectorId::PolicyRules);
+    let dns_configuration_collected = collector_has_data(snapshot, CollectorId::DnsConfiguration);
+    let dns_ownership_collected = collector_has_data(snapshot, CollectorId::DnsOwnership);
+    let network_services_collected = collector_has_data(snapshot, CollectorId::NetworkServices);
     for container in [
         &state.views.overview,
         &state.views.interfaces,
@@ -45,25 +97,67 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
             snapshot.collectors.len(),
             snapshot.issues.len(),
             snapshot.evidence.len(),
-            report.interfaces.len(),
-            report.routes.len(),
-            report.policy_rules.len()
+            collector_summary(
+                &snapshot.collectors,
+                &[CollectorId::Interfaces, CollectorId::Addresses],
+                report.interfaces.len(),
+            ),
+            collector_summary(
+                &snapshot.collectors,
+                &[CollectorId::Routes],
+                report.routes.len(),
+            ),
+            collector_summary(
+                &snapshot.collectors,
+                &[CollectorId::PolicyRules],
+                report.policy_rules.len(),
+            )
         ),
     );
     append_heading(&state.views.overview, "DNS ownership");
-    append_body(
-        &state.views.overview,
-        &format!(
-            "Owner hint: {}\nConfidence: {}\nEvidence: {}",
-            optional(report.dns_ownership.owner_hint.as_deref()),
-            report.dns_ownership.confidence,
-            report.dns_ownership.evidence
-        ),
-    );
+    if dns_ownership_collected {
+        append_body(
+            &state.views.overview,
+            &format!(
+                "Owner hint: {}\nConfidence: {}\nEvidence: {}",
+                optional(report.dns_ownership.owner_hint.as_deref()),
+                report.dns_ownership.confidence,
+                report.dns_ownership.evidence
+            ),
+        );
+    } else {
+        append_empty(
+            &state.views.overview,
+            &collector_notice(snapshot, CollectorId::DnsOwnership, "DNS ownership"),
+        );
+    }
 
     append_heading(&state.views.interfaces, "Network interfaces");
-    if report.interfaces.is_empty() {
-        append_empty(&state.views.interfaces, "No interfaces were reported.");
+    if !interfaces_collected && !addresses_collected {
+        append_empty(
+            &state.views.interfaces,
+            &format!(
+                "{}; {}.",
+                collector_notice(snapshot, CollectorId::Interfaces, "Interface inventory"),
+                collector_notice(snapshot, CollectorId::Addresses, "Address data")
+            ),
+        );
+    } else {
+        if !interfaces_collected {
+            append_empty(
+                &state.views.interfaces,
+                &collector_notice(snapshot, CollectorId::Interfaces, "Link metadata"),
+            );
+        }
+        if !addresses_collected {
+            append_empty(
+                &state.views.interfaces,
+                &collector_notice(snapshot, CollectorId::Addresses, "Address data"),
+            );
+        }
+        if report.interfaces.is_empty() {
+            append_empty(&state.views.interfaces, "No interfaces were reported.");
+        }
     }
     for interface in &report.interfaces {
         let mut lines = vec![format!(
@@ -104,7 +198,12 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.routes, "Routing table");
-    if report.routes.is_empty() {
+    if !routes_collected {
+        append_empty(
+            &state.views.routes,
+            &collector_notice(snapshot, CollectorId::Routes, "Routes"),
+        );
+    } else if report.routes.is_empty() {
         append_empty(&state.views.routes, "No routes were reported.");
     }
     for route in &report.routes {
@@ -127,7 +226,12 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.policy_rules, "Policy routing rules");
-    if report.policy_rules.is_empty() {
+    if !policy_rules_collected {
+        append_empty(
+            &state.views.policy_rules,
+            &collector_notice(snapshot, CollectorId::PolicyRules, "Policy rules"),
+        );
+    } else if report.policy_rules.is_empty() {
         append_empty(&state.views.policy_rules, "No policy rules were reported.");
     }
     for rule in &report.policy_rules {
@@ -151,67 +255,96 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.services, "Network services");
-    append_body(
-        &state.views.services,
-        &format!(
-            "Service manager: {}",
-            report.network_services.service_manager
-        ),
-    );
-    append_service_group(
-        &state.views.services,
-        "Network managers",
-        &report.network_services.network_managers,
-    );
-    append_service_group(
-        &state.views.services,
-        "Routing helpers",
-        &report.network_services.routing_helpers,
-    );
-    append_service_group(
-        &state.views.services,
-        "Resolver services",
-        &report.network_services.resolver_services,
-    );
+    if network_services_collected {
+        append_body(
+            &state.views.services,
+            &format!(
+                "Service manager: {}",
+                report.network_services.service_manager
+            ),
+        );
+        append_service_group(
+            &state.views.services,
+            "Network managers",
+            &report.network_services.network_managers,
+        );
+        append_service_group(
+            &state.views.services,
+            "Routing helpers",
+            &report.network_services.routing_helpers,
+        );
+        append_service_group(
+            &state.views.services,
+            "Resolver services",
+            &report.network_services.resolver_services,
+        );
+    } else {
+        append_empty(
+            &state.views.services,
+            &collector_notice(
+                snapshot,
+                CollectorId::NetworkServices,
+                "Network service state",
+            ),
+        );
+    }
 
     append_heading(&state.views.services, "DNS configuration");
-    append_body(
-        &state.views.services,
-        &format!(
-            "Source: {}\nNameservers: {}\nSearch domains: {}\nOptions: {}",
-            report.dns.source,
-            if report.dns.nameservers.is_empty() {
-                "—".into()
-            } else {
-                report.dns.nameservers.join(", ")
-            },
-            if report.dns.search_domains.is_empty() {
-                "—".into()
-            } else {
-                report.dns.search_domains.join(", ")
-            },
-            if report.dns.options.is_empty() {
-                "—".into()
-            } else {
-                report.dns.options.join(", ")
-            }
-        ),
-    );
+    if dns_configuration_collected {
+        append_body(
+            &state.views.services,
+            &format!(
+                "Source: {}\nNameservers: {}\nSearch domains: {}\nOptions: {}",
+                report.dns.source,
+                if report.dns.nameservers.is_empty() {
+                    "—".into()
+                } else {
+                    report.dns.nameservers.join(", ")
+                },
+                if report.dns.search_domains.is_empty() {
+                    "—".into()
+                } else {
+                    report.dns.search_domains.join(", ")
+                },
+                if report.dns.options.is_empty() {
+                    "—".into()
+                } else {
+                    report.dns.options.join(", ")
+                }
+            ),
+        );
+    } else {
+        append_empty(
+            &state.views.services,
+            &collector_notice(snapshot, CollectorId::DnsConfiguration, "DNS configuration"),
+        );
+    }
 
     append_heading(&state.views.services, "Resolver ownership evidence");
-    append_body(
-        &state.views.services,
-        &format!(
-            "Resolver file: {}\nSymlink: {}\nLink target: {}\nResolved target: {}\nOwner hint: {}\nConfidence: {}\nEvidence: {}",
-            report.dns_ownership.resolver_file,
-            report.dns_ownership.is_symlink,
-            optional(report.dns_ownership.symlink_target.as_deref()),
-            optional(report.dns_ownership.resolved_target.as_deref()),
-            optional(report.dns_ownership.owner_hint.as_deref()),
-            report.dns_ownership.confidence,
-            report.dns_ownership.evidence
-        ),
-    );
+    if dns_ownership_collected {
+        append_body(
+            &state.views.services,
+            &format!(
+                "Resolver file: {}\nSymlink: {}\nLink target: {}\nResolved target: {}\nOwner hint: {}\nConfidence: {}\nEvidence: {}",
+                report.dns_ownership.resolver_file,
+                report.dns_ownership.is_symlink,
+                optional(report.dns_ownership.symlink_target.as_deref()),
+                optional(report.dns_ownership.resolved_target.as_deref()),
+                optional(report.dns_ownership.owner_hint.as_deref()),
+                report.dns_ownership.confidence,
+                report.dns_ownership.evidence
+            ),
+        );
+    } else {
+        append_empty(
+            &state.views.services,
+            &collector_notice(
+                snapshot,
+                CollectorId::DnsOwnership,
+                "DNS ownership evidence",
+            ),
+        );
+    }
 
     append_heading(&state.views.diagnostics, "Network findings");
     match findings {
