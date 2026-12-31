@@ -288,9 +288,11 @@ fn collector_state(snapshot: &Snapshot, collector: CollectorId) -> Option<Collec
     collector_result(snapshot, collector).map(|result| result.state)
 }
 
-
 fn collector_result(snapshot: &Snapshot, collector: CollectorId) -> Option<&CollectorResult> {
-    snapshot.collectors.iter().find(|result| result.collector == collector)
+    snapshot
+        .collectors
+        .iter()
+        .find(|result| result.collector == collector)
 }
 
 pub(super) fn format_collector_status(
@@ -301,10 +303,12 @@ pub(super) fn format_collector_status(
         return format!("{}: no result recorded", collector.as_str());
     };
     let state = format!("{:?}", result.state).to_lowercase();
-    let items = result.items_collected
+    let items = result
+        .items_collected
         .map(|count| format!("{count} item(s)"))
         .unwrap_or_else(|| "item count unavailable".into());
-    let duration = result.duration_ms
+    let duration = result
+        .duration_ms
         .map(|duration| format!(" · {duration} ms"))
         .unwrap_or_default();
     let issues = if result.issue_codes.is_empty() {
@@ -312,7 +316,10 @@ pub(super) fn format_collector_status(
     } else {
         format!(" · issue codes: {}", result.issue_codes.join(", "))
     };
-    format!("{}: {state} · {items}{duration}{issues}", collector.as_str())
+    format!(
+        "{}: {state} · {items}{duration}{issues}",
+        collector.as_str()
+    )
 }
 
 fn format_collector_coverage(snapshot: &Snapshot) -> String {
@@ -349,7 +356,8 @@ fn append_partial_collector_notice(
     else {
         return;
     };
-    let items = result.items_collected
+    let items = result
+        .items_collected
         .map(|count| format!("{count} item(s) collected"))
         .unwrap_or_else(|| "the item count is unavailable".into());
     let issues = if result.issue_codes.is_empty() {
@@ -357,7 +365,10 @@ fn append_partial_collector_notice(
     } else {
         format!("issue codes: {}", result.issue_codes.join(", "))
     };
-    append_empty(container, &format!("Partial data — {section}: {items}; {issues}."));
+    append_empty(
+        container,
+        &format!("Partial data — {section}: {items}; {issues}."),
+    );
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -385,18 +396,21 @@ pub(super) fn filter_detailed_findings<'a>(
     findings: &'a [DetailedFinding],
     filters: DiagnosticFilters,
 ) -> Vec<&'a DetailedFinding> {
-    findings.iter().filter(|finding| {
-        let severity_matches = match finding.severity {
-            FindingSeverity::Info => filters.info,
-            FindingSeverity::Warning => filters.warning,
-        };
-        let category_matches = match finding.category {
-            FindingCategory::Dns => filters.dns,
-            FindingCategory::Routing => filters.routing,
-            FindingCategory::CollectionQuality => filters.collection_quality,
-        };
-        severity_matches && category_matches
-    }).collect()
+    findings
+        .iter()
+        .filter(|finding| {
+            let severity_matches = match finding.severity {
+                FindingSeverity::Info => filters.info,
+                FindingSeverity::Warning => filters.warning,
+            };
+            let category_matches = match finding.category {
+                FindingCategory::Dns => filters.dns,
+                FindingCategory::Routing => filters.routing,
+                FindingCategory::CollectionQuality => filters.collection_quality,
+            };
+            severity_matches && category_matches
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -408,7 +422,11 @@ enum DiagnosticFilterKind {
     CollectionQuality,
 }
 
-fn update_diagnostic_filter(filters: &mut DiagnosticFilters, kind: DiagnosticFilterKind, active: bool) {
+fn update_diagnostic_filter(
+    filters: &mut DiagnosticFilters,
+    kind: DiagnosticFilterKind,
+    active: bool,
+) {
     match kind {
         DiagnosticFilterKind::Info => filters.info = active,
         DiagnosticFilterKind::Warning => filters.warning = active,
@@ -453,12 +471,19 @@ fn render_diagnostic_findings(
     clear(detail_container);
     append_heading(results_container, "Network findings");
     append_heading(detail_container, "Finding details");
-    append_empty(detail_container, "Select a finding to inspect its validated evidence and provenance.");
+    append_empty(
+        detail_container,
+        "Select a finding to inspect its validated evidence and provenance.",
+    );
 
     let visible = filter_detailed_findings(findings, filters);
     append_body(
         results_container,
-        &format!("Showing {} of {} validated finding(s).", visible.len(), findings.len()),
+        &format!(
+            "Showing {} of {} validated finding(s).",
+            visible.len(),
+            findings.len()
+        ),
     );
     if findings.is_empty() && validation_errors.is_empty() {
         append_empty(
@@ -466,7 +491,10 @@ fn render_diagnostic_findings(
             "No network findings were produced from the available evidence. This does not guarantee that every network path or service is working.",
         );
     } else if visible.is_empty() && !findings.is_empty() {
-        append_empty(results_container, "No findings match the selected severity and category filters.");
+        append_empty(
+            results_container,
+            "No findings match the selected severity and category filters.",
+        );
     }
 
     for finding in visible {
@@ -497,7 +525,6 @@ fn render_diagnostic_findings(
         append_empty(results_container, error);
     }
 }
-
 
 fn collector_has_data(snapshot: &Snapshot, collector: CollectorId) -> bool {
     matches!(
@@ -584,8 +611,18 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.interfaces, "Network interfaces");
-    append_partial_collector_notice(&state.views.interfaces, snapshot, CollectorId::Interfaces, "interface inventory");
-    append_partial_collector_notice(&state.views.interfaces, snapshot, CollectorId::Addresses, "address data");
+    append_partial_collector_notice(
+        &state.views.interfaces,
+        snapshot,
+        CollectorId::Interfaces,
+        "interface inventory",
+    );
+    append_partial_collector_notice(
+        &state.views.interfaces,
+        snapshot,
+        CollectorId::Addresses,
+        "address data",
+    );
     if !interfaces_collected && !addresses_collected {
         append_empty(
             &state.views.interfaces,
@@ -680,7 +717,12 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.policy_rules, "Policy routing rules");
-    append_partial_collector_notice(&state.views.policy_rules, snapshot, CollectorId::PolicyRules, "policy rules");
+    append_partial_collector_notice(
+        &state.views.policy_rules,
+        snapshot,
+        CollectorId::PolicyRules,
+        "policy rules",
+    );
     if !policy_rules_collected {
         append_empty(
             &state.views.policy_rules,
@@ -710,7 +752,12 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.services, "Network services");
-    append_partial_collector_notice(&state.views.services, snapshot, CollectorId::NetworkServices, "network services");
+    append_partial_collector_notice(
+        &state.views.services,
+        snapshot,
+        CollectorId::NetworkServices,
+        "network services",
+    );
     if network_services_collected {
         append_body(
             &state.views.services,
@@ -746,7 +793,12 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.services, "DNS configuration");
-    append_partial_collector_notice(&state.views.services, snapshot, CollectorId::DnsConfiguration, "DNS configuration");
+    append_partial_collector_notice(
+        &state.views.services,
+        snapshot,
+        CollectorId::DnsConfiguration,
+        "DNS configuration",
+    );
     if dns_configuration_collected {
         append_body(
             &state.views.services,
@@ -778,7 +830,12 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 
     append_heading(&state.views.services, "Resolver ownership evidence");
-    append_partial_collector_notice(&state.views.services, snapshot, CollectorId::DnsOwnership, "resolver ownership evidence");
+    append_partial_collector_notice(
+        &state.views.services,
+        snapshot,
+        CollectorId::DnsOwnership,
+        "resolver ownership evidence",
+    );
     if dns_ownership_collected {
         append_body(
             &state.views.services,
@@ -841,9 +898,14 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         check.set_active(true);
         severity_row.append(&check);
         connect_diagnostic_filter(
-            &check, kind, Rc::clone(&filter_state), Rc::clone(&findings),
-            Rc::clone(&validation_errors), state.views.diagnostics_findings.clone(),
-            state.views.diagnostics_detail.clone(), Rc::clone(&evidence_records),
+            &check,
+            kind,
+            Rc::clone(&filter_state),
+            Rc::clone(&findings),
+            Rc::clone(&validation_errors),
+            state.views.diagnostics_findings.clone(),
+            state.views.diagnostics_detail.clone(),
+            Rc::clone(&evidence_records),
         );
     }
     state.views.diagnostics_filters.append(&severity_row);
@@ -855,15 +917,23 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     for (label, kind) in [
         ("DNS", DiagnosticFilterKind::Dns),
         ("Routing", DiagnosticFilterKind::Routing),
-        ("Collection quality", DiagnosticFilterKind::CollectionQuality),
+        (
+            "Collection quality",
+            DiagnosticFilterKind::CollectionQuality,
+        ),
     ] {
         let check = CheckButton::with_label(label);
         check.set_active(true);
         category_row.append(&check);
         connect_diagnostic_filter(
-            &check, kind, Rc::clone(&filter_state), Rc::clone(&findings),
-            Rc::clone(&validation_errors), state.views.diagnostics_findings.clone(),
-            state.views.diagnostics_detail.clone(), Rc::clone(&evidence_records),
+            &check,
+            kind,
+            Rc::clone(&filter_state),
+            Rc::clone(&findings),
+            Rc::clone(&validation_errors),
+            state.views.diagnostics_findings.clone(),
+            state.views.diagnostics_detail.clone(),
+            Rc::clone(&evidence_records),
         );
     }
     state.views.diagnostics_filters.append(&category_row);
@@ -882,18 +952,27 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         "Structured collection issues",
     );
     if snapshot.issues.is_empty() {
-        append_empty(&state.views.diagnostics_collection, "No structured collection issues were reported.");
+        append_empty(
+            &state.views.diagnostics_collection,
+            "No structured collection issues were reported.",
+        );
     }
     for issue in &snapshot.issues {
-        let collector = issue.collector
+        let collector = issue
+            .collector
             .map(|collector| collector.as_str())
             .unwrap_or("unattributed");
         let subject = format!("{collector}:{}", issue.code);
-        let evidence_id = snapshot.evidence.iter().find(|item| {
-            item.source == dex_inspector::EvidenceSource::CollectionIssue
-                && item.subject.as_deref() == Some(subject.as_str())
-                && item.description == issue.message
-        }).map(|item| item.id.as_str()).unwrap_or("no linked evidence record");
+        let evidence_id = snapshot
+            .evidence
+            .iter()
+            .find(|item| {
+                item.source == dex_inspector::EvidenceSource::CollectionIssue
+                    && item.subject.as_deref() == Some(subject.as_str())
+                    && item.description == issue.message
+            })
+            .map(|item| item.id.as_str())
+            .unwrap_or("no linked evidence record");
         append_body(
             &state.views.diagnostics_collection,
             &format!(
@@ -908,12 +987,18 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         "Legacy report diagnostics",
     );
     if report.diagnostics.is_empty() {
-        append_empty(&state.views.diagnostics_collection, "No legacy report diagnostics were reported.");
+        append_empty(
+            &state.views.diagnostics_collection,
+            "No legacy report diagnostics were reported.",
+        );
     }
     for diagnostic in &report.diagnostics {
         append_body(
             &state.views.diagnostics_collection,
-            &format!("{:?} · {}\n{}", diagnostic.severity, diagnostic.component, diagnostic.message),
+            &format!(
+                "{:?} · {}\n{}",
+                diagnostic.severity, diagnostic.component, diagnostic.message
+            ),
         );
     }
 }

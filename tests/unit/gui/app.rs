@@ -233,7 +233,6 @@ fn formats_snapshot_comparison_changes_and_omitted_coverage() {
     assert!(rendered.contains("Reason: request scopes differ"));
 }
 
-
 fn detailed_finding(
     code: &str,
     category: FindingCategory,
@@ -256,11 +255,22 @@ fn detailed_finding(
 fn filters_detailed_findings_by_severity_and_category() {
     let findings = vec![
         detailed_finding("DNS001", FindingCategory::Dns, FindingSeverity::Info),
-        detailed_finding("ROUTE001", FindingCategory::Routing, FindingSeverity::Warning),
-        detailed_finding("INSPECT001", FindingCategory::CollectionQuality, FindingSeverity::Warning),
+        detailed_finding(
+            "ROUTE001",
+            FindingCategory::Routing,
+            FindingSeverity::Warning,
+        ),
+        detailed_finding(
+            "INSPECT001",
+            FindingCategory::CollectionQuality,
+            FindingSeverity::Warning,
+        ),
     ];
 
-    assert_eq!(filter_detailed_findings(&findings, DiagnosticFilters::default()).len(), 3);
+    assert_eq!(
+        filter_detailed_findings(&findings, DiagnosticFilters::default()).len(),
+        3
+    );
 
     let warnings_only = DiagnosticFilters {
         info: false,
@@ -268,7 +278,10 @@ fn filters_detailed_findings_by_severity_and_category() {
     };
     let warnings = filter_detailed_findings(&findings, warnings_only);
     assert_eq!(
-        warnings.iter().map(|finding| finding.code.as_str()).collect::<Vec<_>>(),
+        warnings
+            .iter()
+            .map(|finding| finding.code.as_str())
+            .collect::<Vec<_>>(),
         vec!["ROUTE001", "INSPECT001"]
     );
 
