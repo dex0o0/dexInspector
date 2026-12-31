@@ -214,6 +214,7 @@ fn finish_inspection(
         }
         Err(error) => {
             ui.snapshot = None;
+            ui.previous_snapshot = None;
             for container in [
                 &ui.views.overview,
                 &ui.views.interfaces,

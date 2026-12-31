@@ -25,8 +25,6 @@ pub(super) fn format_snapshot_metadata(
     )
 }
 
-
-
 fn comparison_entity_label(entity: SnapshotEntity) -> &'static str {
     match entity {
         SnapshotEntity::Interface => "Interface",
@@ -65,7 +63,7 @@ fn comparison_omission_reason_label(
     }
 }
 
-fn comparison_value(value: Option<&serde_json::Value>) -> String {
+fn comparison_value<T: ToString>(value: Option<&T>) -> String {
     value.map(ToString::to_string).unwrap_or_else(|| "—".into())
 }
 
@@ -88,7 +86,7 @@ pub(super) fn format_snapshot_comparison(comparison: &SnapshotComparison) -> Str
         .count();
 
     let mut sections = vec![format!(
-        "Before run: {}\\nAfter run: {}\\nChanges: {} total ({} added, {} removed, {} modified)\\nOmitted collectors: {}",
+        "Before run: {}\nAfter run: {}\nChanges: {} total ({} added, {} removed, {} modified)\nOmitted collectors: {}",
         comparison.before_run_id.as_str(),
         comparison.after_run_id.as_str(),
         comparison.changes.len(),
@@ -104,7 +102,7 @@ pub(super) fn format_snapshot_comparison(comparison: &SnapshotComparison) -> Str
         sections.push("Changes:".into());
         sections.extend(comparison.changes.iter().map(|change| {
             format!(
-                "{} {} — {}\\nBefore: {}\\nAfter: {}\\nBefore evidence: {}\\nAfter evidence: {}",
+                "{} {} — {}\nBefore: {}\nAfter: {}\nBefore evidence: {}\nAfter evidence: {}",
                 comparison_change_kind_label(change.kind),
                 comparison_entity_label(change.entity),
                 change.key,
@@ -130,7 +128,7 @@ pub(super) fn format_snapshot_comparison(comparison: &SnapshotComparison) -> Str
         sections.push("Omitted coverage:".into());
         sections.extend(comparison.omitted_collectors.iter().map(|omission| {
             format!(
-                "{}\\nBefore state: {}\\nAfter state: {}\\nReason: {}",
+                "{}\nBefore state: {}\nAfter state: {}\nReason: {}",
                 omission.collector.as_str(),
                 omission
                     .before_state
@@ -145,7 +143,7 @@ pub(super) fn format_snapshot_comparison(comparison: &SnapshotComparison) -> Str
         }));
     }
 
-    sections.join("\\n\\n")
+    sections.join("\n\n")
 }
 
 /// Compare only the two snapshots retained by the GTK application.
