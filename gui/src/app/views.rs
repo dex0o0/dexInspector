@@ -493,7 +493,10 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         ),
     }
 
-    append_heading(&state.views.diagnostics_collection, "Collection diagnostics");
+    append_heading(
+        &state.views.diagnostics_collection,
+        "Collection diagnostics",
+    );
     if report.diagnostics.is_empty() {
         append_empty(
             &state.views.diagnostics_collection,

@@ -12,9 +12,9 @@ use dex_inspector::{
     diagnose_snapshot_detailed, explain_route,
     model::{Finding, FindingSeverity},
     CancellationToken, CollectorId, CollectorResult, CollectorSelection, CollectorState,
-    DetailedFinding, Evidence, FindingCategory, FindingConfidence,
-    InspectionError, InspectionEvent, InspectionOutcome, InspectionRequest, InspectionResult,
-    Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
+    DetailedFinding, Evidence, FindingCategory, FindingConfidence, InspectionError,
+    InspectionEvent, InspectionOutcome, InspectionRequest, InspectionResult, Inspector, Snapshot,
+    SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry,
