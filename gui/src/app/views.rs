@@ -1,3 +1,6 @@
+#[cfg(test)]
+use dex_inspector::model::Finding;
+
 use super::*;
 
 pub(super) fn format_snapshot_metadata(
