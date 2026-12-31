@@ -514,6 +514,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn format_finding(finding: &Finding) -> String {
     let severity = match finding.severity {
         FindingSeverity::Info => "INFO",
