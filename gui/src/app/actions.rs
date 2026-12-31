@@ -8,7 +8,9 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
     let worker = thread::Builder::new()
         .name("dex-inspector-refresh".into())
         .spawn(move || {
-            let _ = sender.send(inspect(None));
+            let result = Inspector::linux()
+                .and_then(|inspector| inspector.run(InspectionRequest::default()));
+            let _ = sender.send(result);
         });
 
     if let Err(error) = worker {
@@ -22,18 +24,28 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
 
     glib::timeout_add_local(Duration::from_millis(80), move || {
         match receiver.try_recv() {
-            Ok(Ok(report)) => {
+            Ok(Ok(result)) => {
+                let outcome = result.outcome;
+                let snapshot = result.snapshot;
+                let schema_version = snapshot.metadata.schema_version;
+                let duration_ms = snapshot.metadata.duration_ms;
                 let mut ui = state.borrow_mut();
-                render_report(&mut ui, &report);
+                render_snapshot(&mut ui, &snapshot);
+                ui.snapshot = Some(snapshot);
+                let run_id = ui
+                    .snapshot
+                    .as_ref()
+                    .map(|current| current.metadata.run_id.as_str())
+                    .unwrap_or("unknown");
                 ui.status.set_text(&format!(
-                    "Snapshot updated — schema {} — Unix time {}",
-                    report.schema_version, report.generated_at_unix
+                    "Snapshot updated — {outcome:?} — schema {schema_version} — run {run_id} — {duration_ms} ms"
                 ));
                 button.set_sensitive(true);
                 glib::ControlFlow::Break
             }
             Ok(Err(error)) => {
-                let ui = state.borrow();
+                let mut ui = state.borrow_mut();
+                ui.snapshot = None;
                 for container in [
                     &ui.views.overview,
                     &ui.views.interfaces,
@@ -45,8 +57,9 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
                     clear(container);
                 }
                 append_heading(&ui.views.overview, "Inspection failed");
-                append_body(&ui.views.overview, &error);
-                append_body(&ui.views.diagnostics, &error);
+                let message = error.to_string();
+                append_body(&ui.views.overview, &message);
+                append_body(&ui.views.diagnostics, &message);
                 ui.status.set_text("Inspection failed.");
                 button.set_sensitive(true);
                 glib::ControlFlow::Break

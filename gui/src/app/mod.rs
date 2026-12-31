@@ -8,8 +8,9 @@ use std::{
 };
 
 use dex_inspector::{
-    diagnose, explain_route, inspect,
-    model::{Finding, FindingSeverity, Report},
+    diagnose_snapshot, explain_route,
+    model::{Finding, FindingSeverity},
+    InspectionRequest, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, Entry, HeaderBar,
@@ -23,9 +24,9 @@ mod widgets;
 
 use actions::{explain_destination, refresh_snapshot};
 use state::{ReportViews, UiState};
+use views::render_snapshot;
 #[cfg(test)]
-use views::format_finding;
-use views::render_report;
+use views::{format_finding, format_snapshot_metadata};
 use widgets::{add_page, append_body, append_empty, append_heading, clear, optional, page};
 
 pub fn activate(application: &Application) {
@@ -122,6 +123,7 @@ pub fn activate(application: &Application) {
 
     let state = Rc::new(RefCell::new(UiState {
         status,
+        snapshot: None,
         views: ReportViews {
             overview,
             interfaces,
