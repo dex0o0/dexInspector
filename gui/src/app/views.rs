@@ -22,23 +22,64 @@ pub(super) fn format_snapshot_metadata(
     )
 }
 
-fn has_collector(snapshot: &Snapshot, collector: CollectorId) -> bool {
+pub(super) fn collector_summary(
+    results: &[CollectorResult],
+    collectors: &[CollectorId],
+    item_count: usize,
+) -> String {
+    let states = results
+        .iter()
+        .filter(|result| collectors.contains(&result.collector))
+        .map(|result| result.state)
+        .collect::<Vec<_>>();
+
+    if states
+        .iter()
+        .any(|state| matches!(state, CollectorState::Complete | CollectorState::Partial))
+    {
+        item_count.to_string()
+    } else if states.is_empty() {
+        "not collected".into()
+    } else {
+        "unavailable".into()
+    }
+}
+
+fn collector_state(snapshot: &Snapshot, collector: CollectorId) -> Option<CollectorState> {
     snapshot
         .collectors
         .iter()
-        .any(|result| result.collector == collector)
+        .find(|result| result.collector == collector)
+        .map(|result| result.state)
+}
+
+fn collector_has_data(snapshot: &Snapshot, collector: CollectorId) -> bool {
+    matches!(
+        collector_state(snapshot, collector),
+        Some(CollectorState::Complete | CollectorState::Partial)
+    )
+}
+
+fn collector_notice(snapshot: &Snapshot, collector: CollectorId, section: &str) -> String {
+    match collector_state(snapshot, collector) {
+        None => format!("{section} were not selected for this inspection."),
+        Some(state) => {
+            format!("{section} are unavailable; collector state: {state:?}.")
+        }
+    }
 }
 
 pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     let report = &snapshot.report;
     let findings = diagnose_snapshot(snapshot);
-    let interfaces_collected = has_collector(snapshot, CollectorId::Interfaces);
-    let addresses_collected = has_collector(snapshot, CollectorId::Addresses);
-    let routes_collected = has_collector(snapshot, CollectorId::Routes);
-    let policy_rules_collected = has_collector(snapshot, CollectorId::PolicyRules);
-    let dns_configuration_collected = has_collector(snapshot, CollectorId::DnsConfiguration);
-    let dns_ownership_collected = has_collector(snapshot, CollectorId::DnsOwnership);
-    let network_services_collected = has_collector(snapshot, CollectorId::NetworkServices);
+    let interfaces_collected = collector_has_data(snapshot, CollectorId::Interfaces);
+    let addresses_collected = collector_has_data(snapshot, CollectorId::Addresses);
+    let routes_collected = collector_has_data(snapshot, CollectorId::Routes);
+    let policy_rules_collected = collector_has_data(snapshot, CollectorId::PolicyRules);
+    let dns_configuration_collected =
+        collector_has_data(snapshot, CollectorId::DnsConfiguration);
+    let dns_ownership_collected = collector_has_data(snapshot, CollectorId::DnsOwnership);
+    let network_services_collected = collector_has_data(snapshot, CollectorId::NetworkServices);
     for container in [
         &state.views.overview,
         &state.views.interfaces,
@@ -59,21 +100,21 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
             snapshot.collectors.len(),
             snapshot.issues.len(),
             snapshot.evidence.len(),
-            if interfaces_collected || addresses_collected {
-                report.interfaces.len().to_string()
-            } else {
-                "not collected".into()
-            },
-            if routes_collected {
-                report.routes.len().to_string()
-            } else {
-                "not collected".into()
-            },
-            if policy_rules_collected {
-                report.policy_rules.len().to_string()
-            } else {
-                "not collected".into()
-            }
+            collector_summary(
+                &snapshot.collectors,
+                &[CollectorId::Interfaces, CollectorId::Addresses],
+                report.interfaces.len(),
+            ),
+            collector_summary(
+                &snapshot.collectors,
+                &[CollectorId::Routes],
+                report.routes.len(),
+            ),
+            collector_summary(
+                &snapshot.collectors,
+                &[CollectorId::PolicyRules],
+                report.policy_rules.len(),
+            )
         ),
     );
     append_heading(&state.views.overview, "DNS ownership");
@@ -90,7 +131,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     } else {
         append_empty(
             &state.views.overview,
-            "DNS ownership was not collected in this inspection.",
+            &collector_notice(snapshot, CollectorId::DnsOwnership, "DNS ownership"),
         );
     }
 
@@ -98,19 +139,23 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     if !interfaces_collected && !addresses_collected {
         append_empty(
             &state.views.interfaces,
-            "Interface inventory and addresses were not collected in this inspection.",
+            &format!(
+                "{}; {}.",
+                collector_notice(snapshot, CollectorId::Interfaces, "Interface inventory"),
+                collector_notice(snapshot, CollectorId::Addresses, "Address data")
+            ),
         );
     } else {
         if !interfaces_collected {
             append_empty(
                 &state.views.interfaces,
-                "Link metadata was not collected; these rows may contain address data only.",
+                &collector_notice(snapshot, CollectorId::Interfaces, "Link metadata"),
             );
         }
         if !addresses_collected {
             append_empty(
                 &state.views.interfaces,
-                "Address data was not collected in this inspection.",
+                &collector_notice(snapshot, CollectorId::Addresses, "Address data"),
             );
         }
         if report.interfaces.is_empty() {
@@ -159,7 +204,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     if !routes_collected {
         append_empty(
             &state.views.routes,
-            "Routes were not collected in this inspection.",
+            &collector_notice(snapshot, CollectorId::Routes, "Routes"),
         );
     } else if report.routes.is_empty() {
         append_empty(&state.views.routes, "No routes were reported.");
@@ -187,7 +232,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     if !policy_rules_collected {
         append_empty(
             &state.views.policy_rules,
-            "Policy rules were not collected in this inspection.",
+            &collector_notice(snapshot, CollectorId::PolicyRules, "Policy rules"),
         );
     } else if report.policy_rules.is_empty() {
         append_empty(&state.views.policy_rules, "No policy rules were reported.");
@@ -239,7 +284,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     } else {
         append_empty(
             &state.views.services,
-            "Network service state was not collected in this inspection.",
+            &collector_notice(snapshot, CollectorId::NetworkServices, "Network service state"),
         );
     }
 
@@ -270,7 +315,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     } else {
         append_empty(
             &state.views.services,
-            "DNS configuration was not collected in this inspection.",
+            &collector_notice(snapshot, CollectorId::DnsConfiguration, "DNS configuration"),
         );
     }
 
@@ -292,7 +337,7 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     } else {
         append_empty(
             &state.views.services,
-            "DNS ownership evidence was not collected in this inspection.",
+            &collector_notice(snapshot, CollectorId::DnsOwnership, "DNS ownership evidence"),
         );
     }
 

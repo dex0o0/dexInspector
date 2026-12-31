@@ -11,8 +11,8 @@ use std::{
 use dex_inspector::{
     diagnose_snapshot, explain_route,
     model::{Finding, FindingSeverity},
-    CancellationToken, CollectorId, CollectorSelection, InspectionError, InspectionEvent,
-    InspectionOutcome, InspectionRequest,
+    CancellationToken, CollectorId, CollectorResult, CollectorSelection, CollectorState,
+    InspectionError, InspectionEvent, InspectionOutcome, InspectionRequest,
     InspectionResult, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
