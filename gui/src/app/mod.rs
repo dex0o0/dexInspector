@@ -10,7 +10,7 @@ use std::{
 
 use dex_inspector::{
     diagnose_snapshot_detailed, explain_route,
-    model::{Finding, FindingSeverity},
+    model::FindingSeverity,
     CancellationToken, CollectorId, CollectorResult, CollectorSelection, CollectorState,
     DetailedFinding, Evidence, FindingCategory, FindingConfidence, InspectionError,
     InspectionEvent, InspectionOutcome, InspectionRequest, InspectionResult, Inspector, Snapshot,
