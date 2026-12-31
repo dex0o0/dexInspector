@@ -57,13 +57,9 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
         .name("dex-inspector-refresh".into())
         .spawn(move || {
             let result = Inspector::linux().and_then(|inspector| {
-                inspector.run_with_observer(
-                    request,
-                    &worker_cancellation,
-                    |event| {
-                        let _ = sender.send(InspectionMessage::Event(event));
-                    },
-                )
+                inspector.run_with_observer(request, &worker_cancellation, |event| {
+                    let _ = sender.send(InspectionMessage::Event(event));
+                })
             });
             let _ = sender.send(InspectionMessage::Finished(Box::new(result)));
         });
