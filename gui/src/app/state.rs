@@ -7,6 +7,7 @@ pub(super) struct ReportViews {
     pub(super) policy_rules: GtkBox,
     pub(super) services: GtkBox,
     pub(super) comparison: GtkBox,
+    pub(super) diagnostics_filters: GtkBox,
     pub(super) diagnostics_findings: GtkBox,
     pub(super) diagnostics_detail: GtkBox,
     pub(super) diagnostics_collection: GtkBox,

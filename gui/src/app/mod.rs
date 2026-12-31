@@ -143,11 +143,15 @@ pub fn activate(application: &Application) {
     let comparison = page(&stack, "comparison", "Comparison");
     let diagnostics = page(&stack, "diagnostics", "Diagnostics");
     let diagnostics_workspace = GtkBox::new(Orientation::Horizontal, 12);
+    let diagnostics_panel = GtkBox::new(Orientation::Vertical, 8);
+    diagnostics_panel.set_size_request(340, -1);
+    let diagnostics_filters = GtkBox::new(Orientation::Vertical, 6);
     let diagnostics_findings = GtkBox::new(Orientation::Vertical, 8);
-    diagnostics_findings.set_size_request(280, -1);
+    diagnostics_panel.append(&diagnostics_filters);
+    diagnostics_panel.append(&diagnostics_findings);
     let diagnostics_detail = GtkBox::new(Orientation::Vertical, 8);
     diagnostics_detail.set_hexpand(true);
-    diagnostics_workspace.append(&diagnostics_findings);
+    diagnostics_workspace.append(&diagnostics_panel);
     diagnostics_workspace.append(&diagnostics_detail);
     diagnostics.append(&diagnostics_workspace);
 
@@ -206,6 +210,7 @@ pub fn activate(application: &Application) {
             policy_rules,
             services,
             comparison,
+            diagnostics_filters,
             diagnostics_findings,
             diagnostics_detail,
             diagnostics_collection,

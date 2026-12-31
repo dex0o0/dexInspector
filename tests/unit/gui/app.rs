@@ -1,7 +1,10 @@
 use super::{
     actions::{collector_selection_label, progress_fraction, request_for_collectors},
     format_finding, format_snapshot_comparison, format_snapshot_metadata,
-    views::{collector_summary, format_detailed_finding},
+    views::{
+        collector_summary, filter_detailed_findings, format_collector_status,
+        format_detailed_finding, DiagnosticFilters,
+    },
 };
 use dex_inspector::{
     model::{Finding, FindingSeverity},
@@ -228,4 +231,95 @@ fn formats_snapshot_comparison_changes_and_omitted_coverage() {
     assert!(rendered.contains("collector-routes"));
     assert!(rendered.contains("interfaces"));
     assert!(rendered.contains("Reason: request scopes differ"));
+}
+
+
+fn detailed_finding(
+    code: &str,
+    category: FindingCategory,
+    severity: FindingSeverity,
+) -> DetailedFinding {
+    DetailedFinding {
+        snapshot_run_id: RunId::new("filter-test-run").unwrap(),
+        code: code.into(),
+        category,
+        severity,
+        confidence: FindingConfidence::High,
+        title: format!("{code} test finding"),
+        summary: "A synthetic finding used by the GUI filter test.".into(),
+        evidence: Vec::new(),
+        recommendation: "No action required.".into(),
+    }
+}
+
+#[test]
+fn filters_detailed_findings_by_severity_and_category() {
+    let findings = vec![
+        detailed_finding("DNS001", FindingCategory::Dns, FindingSeverity::Info),
+        detailed_finding("ROUTE001", FindingCategory::Routing, FindingSeverity::Warning),
+        detailed_finding("INSPECT001", FindingCategory::CollectionQuality, FindingSeverity::Warning),
+    ];
+
+    assert_eq!(filter_detailed_findings(&findings, DiagnosticFilters::default()).len(), 3);
+
+    let warnings_only = DiagnosticFilters {
+        info: false,
+        ..DiagnosticFilters::default()
+    };
+    let warnings = filter_detailed_findings(&findings, warnings_only);
+    assert_eq!(
+        warnings.iter().map(|finding| finding.code.as_str()).collect::<Vec<_>>(),
+        vec!["ROUTE001", "INSPECT001"]
+    );
+
+    let routing_only = DiagnosticFilters {
+        dns: false,
+        collection_quality: false,
+        ..DiagnosticFilters::default()
+    };
+    let routing = filter_detailed_findings(&findings, routing_only);
+    assert_eq!(routing.len(), 1);
+    assert_eq!(routing[0].code, "ROUTE001");
+
+    let no_categories = DiagnosticFilters {
+        dns: false,
+        routing: false,
+        collection_quality: false,
+        ..DiagnosticFilters::default()
+    };
+    assert!(filter_detailed_findings(&findings, no_categories).is_empty());
+}
+
+#[test]
+fn formats_collector_coverage_without_assuming_missing_results_were_requested() {
+    let partial = CollectorResult {
+        collector: CollectorId::DnsConfiguration,
+        state: CollectorState::Partial,
+        started_at_unix_ms: None,
+        duration_ms: Some(12),
+        items_collected: Some(2),
+        issue_codes: vec!["DNS_NAMESERVERS_EMPTY".into()],
+    };
+    let partial_status = format_collector_status(CollectorId::DnsConfiguration, Some(&partial));
+    assert!(partial_status.contains("dns_configuration: partial"));
+    assert!(partial_status.contains("2 item(s)"));
+    assert!(partial_status.contains("12 ms"));
+    assert!(partial_status.contains("DNS_NAMESERVERS_EMPTY"));
+
+    assert_eq!(
+        format_collector_status(CollectorId::Routes, None),
+        "routes: no result recorded"
+    );
+
+    let failed = CollectorResult {
+        collector: CollectorId::Routes,
+        state: CollectorState::Failed,
+        started_at_unix_ms: None,
+        duration_ms: None,
+        items_collected: None,
+        issue_codes: vec!["ROUTES_FAILED".into()],
+    };
+    let failed_status = format_collector_status(CollectorId::Routes, Some(&failed));
+    assert!(failed_status.contains("routes: failed"));
+    assert!(failed_status.contains("item count unavailable"));
 }
