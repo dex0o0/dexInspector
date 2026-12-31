@@ -126,7 +126,6 @@ fn maps_collector_progress_to_a_bounded_fraction() {
     assert_eq!(progress_fraction(None, Some(4)), None);
 }
 
-
 #[test]
 fn formats_detailed_findings_with_resolved_evidence_provenance() {
     let finding = DetailedFinding {

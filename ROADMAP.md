@@ -22,7 +22,7 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 6. **UI/UX redesign:** build on the stable core API for progress, cancellation, selective inspection, evidence drill-down, and snapshot comparison.
 7. **Network controller:** a separate future project; it is not part of the read-only core.
 
-**Current focus:** expose Core's validated DetailedFinding and evidence-provenance contract in GTK4. Validate every finding against its source snapshot, then allow the user to inspect its field references and matching provenance records without adding collection or network-changing behavior. Snapshot comparison remains the next frontend milestone.
+**Current focus:** add snapshot comparison to the GTK4 frontend using the existing offline SnapshotComparison API. Compare only entities with matching known scope and sufficient source coverage, and explain omissions when a reliable comparison is not possible. Preserve the read-only guarantee.
 
 ## Interactive core implementation status
 
