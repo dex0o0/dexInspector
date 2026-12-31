@@ -24,9 +24,9 @@ mod widgets;
 
 use actions::{explain_destination, refresh_snapshot};
 use state::{ReportViews, UiState};
+use views::render_snapshot;
 #[cfg(test)]
 use views::{format_finding, format_snapshot_metadata};
-use views::render_snapshot;
 use widgets::{add_page, append_body, append_empty, append_heading, clear, optional, page};
 
 pub fn activate(application: &Application) {
