@@ -12,8 +12,8 @@ use dex_inspector::{
     diagnose_snapshot, explain_route,
     model::{Finding, FindingSeverity},
     CancellationToken, CollectorId, CollectorResult, CollectorSelection, CollectorState,
-    InspectionError, InspectionEvent, InspectionOutcome, InspectionRequest,
-    InspectionResult, Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
+    InspectionError, InspectionEvent, InspectionOutcome, InspectionRequest, InspectionResult,
+    Inspector, Snapshot, SnapshotMetadata, SnapshotScope,
 };
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry,
@@ -26,9 +26,7 @@ mod state;
 mod views;
 mod widgets;
 
-use actions::{
-    cancel_snapshot, collector_selection_label, explain_destination, refresh_snapshot,
-};
+use actions::{cancel_snapshot, collector_selection_label, explain_destination, refresh_snapshot};
 use state::{ReportViews, UiState};
 use views::render_snapshot;
 #[cfg(test)]
