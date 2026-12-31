@@ -78,6 +78,33 @@ jobs:
           DEX_INSPECTOR_NETNS_TESTS: "1"
         run: cargo test --test netns -- --nocapture
 
+  gui:
+    name: GTK4 GUI build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install GTK4 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libgtk-4-dev pkg-config
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Run GTK4 Clippy
+        run: cargo clippy --manifest-path gui/Cargo.toml --all-targets --locked -- -D warnings
+
+      - name: Run GTK4 tests
+        run: cargo test --manifest-path gui/Cargo.toml --all-targets --locked
+
+      - name: Build GTK4 release binary
+        run: cargo build --manifest-path gui/Cargo.toml --release --locked --bin dex-inspector-gtk
+
   resolver-validation:
     name: Resolver manager validation (NetworkManager, openresolv)
     runs-on: ubuntu-24.04
