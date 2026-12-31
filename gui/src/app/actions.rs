@@ -2,7 +2,7 @@ use super::*;
 
 enum InspectionMessage {
     Event(InspectionEvent),
-    Finished(Result<InspectionResult, InspectionError>),
+    Finished(Box<Result<InspectionResult, InspectionError>>),
 }
 
 pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
@@ -39,7 +39,7 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
                     },
                 )
             });
-            let _ = sender.send(InspectionMessage::Finished(result));
+            let _ = sender.send(InspectionMessage::Finished(Box::new(result)));
         });
 
     if let Err(error) = worker {
@@ -61,7 +61,7 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
                 handle_inspection_event(&state, event);
             }
             Ok(InspectionMessage::Finished(result)) => {
-                finish_inspection(&state, &button, result);
+                finish_inspection(&state, &button, *result);
                 return glib::ControlFlow::Break;
             }
             Err(TryRecvError::Empty) => return glib::ControlFlow::Continue,
@@ -80,7 +80,7 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
 }
 
 pub(super) fn cancel_snapshot(state: Rc<RefCell<UiState>>) {
-    let mut ui = state.borrow_mut();
+    let ui = state.borrow_mut();
     if let Some(cancellation) = ui.active_cancellation.clone() {
         cancellation.cancel();
         ui.cancel_button.set_sensitive(false);
@@ -103,11 +103,12 @@ pub(super) fn progress_fraction(completed: Option<u64>, total: Option<u64>) -> O
 }
 
 fn handle_inspection_event(state: &Rc<RefCell<UiState>>, event: InspectionEvent) {
-    let mut ui = state.borrow_mut();
+    let ui = state.borrow_mut();
     match event {
         InspectionEvent::RunStarted { collectors, .. } => {
             ui.progress.set_fraction(0.0);
-            ui.progress.set_text(Some(&format!("0/{}", collectors.len())));
+            ui.progress
+                .set_text(Some(&format!("0/{}", collectors.len())));
             ui.progress_label
                 .set_text(&format!("Preparing {} collectors…", collectors.len()));
         }

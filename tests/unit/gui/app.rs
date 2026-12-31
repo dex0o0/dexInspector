@@ -47,7 +47,6 @@ fn formats_snapshot_metadata_without_inventing_unknown_scope() {
     assert!(unfiltered_scope.contains("all interfaces"));
 }
 
-
 #[test]
 fn maps_collector_progress_to_a_bounded_fraction() {
     assert_eq!(progress_fraction(Some(1), Some(4)), Some(0.25));
