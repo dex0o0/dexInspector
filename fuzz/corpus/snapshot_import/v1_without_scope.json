@@ -1,0 +1,41 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "run_id": "legacy-v1-before-scope",
+    "started_at_unix_ms": 1000,
+    "completed_at_unix_ms": 1250,
+    "duration_ms": 250
+  },
+  "report": {
+    "schema_version": 1,
+    "generated_at_unix": 1,
+    "interfaces": [],
+    "routes": [],
+    "policy_rules": [],
+    "network_services": {
+      "service_manager": "unknown",
+      "network_managers": [],
+      "routing_helpers": [],
+      "resolver_services": []
+    },
+    "dns_ownership": {
+      "resolver_file": "/etc/resolv.conf",
+      "is_symlink": false,
+      "symlink_target": null,
+      "resolved_target": null,
+      "owner_hint": null,
+      "confidence": "unknown",
+      "evidence": "legacy v1 fixture captured before snapshot scope"
+    },
+    "dns": {
+      "source": "/etc/resolv.conf",
+      "nameservers": [],
+      "search_domains": [],
+      "options": []
+    },
+    "diagnostics": []
+  },
+  "collectors": [],
+  "issues": [],
+  "evidence": []
+}

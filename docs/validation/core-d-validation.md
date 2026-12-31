@@ -87,10 +87,40 @@ The exact implementation must use structured collector outcomes and issue codes 
 | VPN-related observations | Generic `wg0`/`tun0` interface addresses and routes plus alternate routing tables are parsed. | No VPN ownership or comprehensive VPN detection is implemented. Add such claims only with a dedicated supported source/model. |
 | Policy routing | Source/destination prefixes, fwmark/fwmask, UID range, input/output interface, IP protocol, alternate-table parsing, lookup/unreachable/goto/blackhole actions, goto targets, and suppress-prefix-length parsing across IPv4 and IPv6 fixtures. | Representative live multi-table configurations on additional distributions. |
 | Resolver configuration | Known systemd-resolved, NetworkManager, ConnMan, and resolvconf/openresolv target families; relative symlink normalization; regular files; missing and unreadable files; empty sources; multiple nameservers; search domains/options and deduplication. | Manager-specific live arrangements and additional cross-manager combinations. |
-| Collection completeness | Complete, partial, unavailable, unsupported, skipped, timed out, cancelled, and failed outcomes; family-specific partial route coverage. | More cross-collector contradictory/imported snapshot fixtures. |
-| Evidence integrity | Duplicate IDs and detailed-finding checks for dangling IDs, wrong collectors, wrong source kinds, wrong observed values, and missing or mismatched issue provenance. | More imported-snapshot/version migration fixtures and fuzz/property coverage. |
+| Collection completeness | Complete, partial, unavailable, unsupported, skipped, timed out, cancelled, and failed outcomes; family-specific partial route coverage. | Additional cross-collector combinations beyond the contradictory-summary and invalid-envelope cases now covered. |
+| Evidence integrity | Duplicate IDs and detailed-finding checks for dangling IDs, wrong collectors, wrong source kinds, wrong observed values, and missing or mismatched issue provenance. | Sustained fuzz campaigns; fixtures for any future explicit cross-version migration policy. |
 
 Each detailed diagnostic rule must have a triggering fixture, a normal/intentional fixture, and fixtures for every missing or ambiguous prerequisite that could otherwise produce a false positive. The empty-resolver observation must produce `DNS001` without being repeated as `INSPECT001`.
+
+## Snapshot import, generated-input, and fuzz coverage
+
+The checked-in `tests/fixtures/snapshots/v1_without_scope.json` is a version-1
+snapshot captured before the optional `scope` field existed. Import must retain
+`scope = None`; it must not infer an unfiltered scope or rewrite the schema
+version. Future or unsupported schema versions remain rejected by
+`Snapshot::validate()`.
+
+The API tests generate valid run identifiers and interface filters across
+their documented length boundaries, serialize the resulting snapshots, and
+verify that validation and JSON round-trips preserve the original values. The
+Core D regression tests cover contradictory collector summaries, inconsistent
+issue metadata, and invalid imported envelopes.
+
+A separate libFuzzer target is available at
+`fuzz/fuzz_targets/snapshot_import.rs`. It accepts arbitrary byte input,
+attempts JSON deserialization, validates successfully decoded snapshots, and
+checks detailed findings against the same source snapshot. Run it manually with:
+
+```sh
+rustup toolchain install nightly --component rust-src
+cargo install cargo-fuzz --locked
+cargo +nightly fuzz run snapshot_import -- -max_len=262144
+```
+
+Fuzz campaigns are intentionally outside the default CI job. Preserve every
+minimized crash as a deterministic regression fixture before changing the
+implementation. No fuzz campaign result is claimed by the presence of this
+harness alone.
 
 ## Isolated integration strategy
 

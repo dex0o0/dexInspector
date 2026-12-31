@@ -59,6 +59,15 @@ migration bug. A consumer that wants to migrate legacy data must make that
 decision explicitly and retain the original snapshot if the source scope
 cannot be recovered.
 
+### Checked-in pre-scope fixture
+
+The repository keeps a version-1 compatibility sample at
+`tests/fixtures/snapshots/v1_without_scope.json`. It represents a snapshot
+created before the optional `scope` field was introduced. Importing it must
+preserve `scope = None`, and serializing it again must not invent a scope.
+This additive field did not require a schema-version bump because its absence
+has an explicit conservative meaning.
+
 ## Diagnostic findings and evidence references
 
 The detailed finding codes are stable rule identifiers, not user-facing
