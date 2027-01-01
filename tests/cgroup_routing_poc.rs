@@ -597,12 +597,32 @@ impl Drop for POCResources {
     fn drop(&mut self) {
         for path in self.cgroups.iter().rev() {
             let args = vec![path.to_string_lossy().into_owned()];
-            let _ = sudo_output("rmdir", &args);
+            match sudo_output("rmdir", &args) {
+                Ok(output) if output.status.success() => {}
+                Ok(output) => eprintln!(
+                    "warning: failed to remove temporary cgroup '{}': {}",
+                    path.display(),
+                    output_text(&output)
+                ),
+                Err(error) => eprintln!(
+                    "warning: could not execute cgroup cleanup for '{}': {error}",
+                    path.display()
+                ),
+            }
         }
 
         for namespace in self.namespaces.iter().rev() {
             let args = vec!["netns".to_owned(), "del".to_owned(), namespace.clone()];
-            let _ = sudo_output("ip", &args);
+            match sudo_output("ip", &args) {
+                Ok(output) if output.status.success() => {}
+                Ok(output) => eprintln!(
+                    "warning: failed to remove temporary namespace '{namespace}': {}",
+                    output_text(&output)
+                ),
+                Err(error) => eprintln!(
+                    "warning: could not execute namespace cleanup for '{namespace}': {error}"
+                ),
+            }
         }
     }
 }
