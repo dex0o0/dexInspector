@@ -273,6 +273,18 @@ fn setup_topology(app_ns: &str, egress_a_ns: &str, egress_b_ns: &str) {
 
     ip_in(
         app_ns,
+        &[
+            "route", "add", "10.41.1.0/24", "dev", "da0", "scope", "link", "table", "101",
+        ],
+    );
+    ip_in(
+        app_ns,
+        &[
+            "route", "add", "10.41.2.0/24", "dev", "db0", "scope", "link", "table", "102",
+        ],
+    );
+    ip_in(
+        app_ns,
         &["route", "add", "default", "via", "10.41.1.1", "dev", "da0", "table", "101"],
     );
     ip_in(
@@ -454,7 +466,7 @@ fn wait_for_probe_pid(child: &mut ManagedChild) -> u32 {
 
     thread::spawn(move || {
         let mut reported_pid = false;
-        for line in BufReader::new(stdout).lines().flatten() {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if !reported_pid {
                 if let Some(value) = line.split("POC_PROBE_PID=").nth(1) {
                     let pid = value
