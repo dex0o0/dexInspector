@@ -18,8 +18,8 @@ use dex_inspector::{
 };
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry,
-    Expander, HeaderBar, Label, MenuButton, Orientation, Popover, ProgressBar, ScrolledWindow, Stack,
-    StackSidebar,
+    Expander, HeaderBar, Label, MenuButton, Orientation, Popover, ProgressBar, ScrolledWindow,
+    Stack, StackSidebar,
 };
 
 mod actions;

@@ -16,7 +16,6 @@ use dex_inspector::{
 };
 use std::collections::BTreeSet;
 
-
 #[test]
 fn formats_interface_summary_and_expandable_details() {
     let interface = NetworkInterface {

@@ -545,7 +545,6 @@ fn collector_notice(snapshot: &Snapshot, collector: CollectorId, section: &str) 
     }
 }
 
-
 pub(super) fn format_interface_summary(
     interface: &dex_inspector::model::NetworkInterface,
 ) -> String {
