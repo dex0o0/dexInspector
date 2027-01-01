@@ -479,12 +479,13 @@ fn wait_for_marker(child: &mut ManagedChild, marker: &str) {
         .take()
         .expect("POC child stdout should be piped");
     let marker = marker.to_owned();
+    let thread_marker = marker.clone();
     let (sender, receiver) = mpsc::channel();
 
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
             match line {
-                Ok(line) if line.contains(&marker) => {
+                Ok(line) if line.contains(&thread_marker) => {
                     let _ = sender.send(true);
                 }
                 Ok(_) => {}
