@@ -452,11 +452,7 @@ fn connect_diagnostic_filter(
     context: DiagnosticFilterContext,
 ) {
     check.connect_toggled(move |check| {
-        update_diagnostic_filter(
-            &mut context.filters.borrow_mut(),
-            kind,
-            check.is_active(),
-        );
+        update_diagnostic_filter(&mut context.filters.borrow_mut(), kind, check.is_active());
         render_diagnostic_findings(
             &context.results_container,
             &context.detail_container,
