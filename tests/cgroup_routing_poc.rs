@@ -114,29 +114,17 @@ fn prerequisites_available() -> bool {
         return false;
     }
 
-    if Command::new("ip")
-        .arg("-Version")
-        .output()
-        .is_err()
-    {
+    if Command::new("ip").arg("-Version").output().is_err() {
         report_skip("iproute2 is not installed");
         return false;
     }
 
-    if Command::new("nft")
-        .arg("--version")
-        .output()
-        .is_err()
-    {
+    if Command::new("nft").arg("--version").output().is_err() {
         report_skip("nftables is not installed");
         return false;
     }
 
-    if Command::new("setpriv")
-        .arg("--version")
-        .output()
-        .is_err()
-    {
+    if Command::new("setpriv").arg("--version").output().is_err() {
         report_skip("setpriv from util-linux is not installed");
         return false;
     }
@@ -263,8 +251,22 @@ fn run_parent_poc() {
 }
 
 fn setup_topology(app_ns: &str, egress_a_ns: &str, egress_b_ns: &str) {
-    add_veth_link(app_ns, egress_a_ns, "da0", "pa0", "10.41.1.2/24", "10.41.1.1/24");
-    add_veth_link(app_ns, egress_b_ns, "db0", "pb0", "10.41.2.2/24", "10.41.2.1/24");
+    add_veth_link(
+        app_ns,
+        egress_a_ns,
+        "da0",
+        "pa0",
+        "10.41.1.2/24",
+        "10.41.1.1/24",
+    );
+    add_veth_link(
+        app_ns,
+        egress_b_ns,
+        "db0",
+        "pb0",
+        "10.41.2.2/24",
+        "10.41.2.1/24",
+    );
 
     ip_in(egress_a_ns, &["addr", "add", "198.18.0.1/32", "dev", "lo"]);
     ip_in(egress_b_ns, &["addr", "add", "198.18.0.1/32", "dev", "lo"]);
@@ -274,22 +276,58 @@ fn setup_topology(app_ns: &str, egress_a_ns: &str, egress_b_ns: &str) {
     ip_in(
         app_ns,
         &[
-            "route", "add", "10.41.1.0/24", "dev", "da0", "scope", "link", "table", "101",
+            "route",
+            "add",
+            "10.41.1.0/24",
+            "dev",
+            "da0",
+            "scope",
+            "link",
+            "table",
+            "101",
         ],
     );
     ip_in(
         app_ns,
         &[
-            "route", "add", "10.41.2.0/24", "dev", "db0", "scope", "link", "table", "102",
+            "route",
+            "add",
+            "10.41.2.0/24",
+            "dev",
+            "db0",
+            "scope",
+            "link",
+            "table",
+            "102",
         ],
     );
     ip_in(
         app_ns,
-        &["route", "add", "default", "via", "10.41.1.1", "dev", "da0", "table", "101"],
+        &[
+            "route",
+            "add",
+            "default",
+            "via",
+            "10.41.1.1",
+            "dev",
+            "da0",
+            "table",
+            "101",
+        ],
     );
     ip_in(
         app_ns,
-        &["route", "add", "default", "via", "10.41.2.1", "dev", "db0", "table", "102"],
+        &[
+            "route",
+            "add",
+            "default",
+            "via",
+            "10.41.2.1",
+            "dev",
+            "db0",
+            "table",
+            "102",
+        ],
     );
     ip_in(
         app_ns,
@@ -341,14 +379,20 @@ fn add_veth_link(
     ip(&["link", "set", peer_device, "netns", egress_ns]);
 
     ip_in(app_ns, &["addr", "add", app_address, "dev", app_device]);
-    ip_in(egress_ns, &["addr", "add", peer_address, "dev", peer_device]);
+    ip_in(
+        egress_ns,
+        &["addr", "add", peer_address, "dev", peer_device],
+    );
     ip_in(app_ns, &["link", "set", app_device, "up"]);
     ip_in(egress_ns, &["link", "set", peer_device, "up"]);
     ip_in(app_ns, &["link", "set", "lo", "up"]);
 }
 
 fn ip(args: &[&str]) {
-    let owned = args.iter().map(|value| (*value).to_owned()).collect::<Vec<_>>();
+    let owned = args
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect::<Vec<_>>();
     run_sudo_checked("ip", &owned);
 }
 
@@ -451,7 +495,9 @@ fn wait_for_marker(child: &mut ManagedChild, marker: &str) {
     });
 
     assert!(
-        receiver.recv_timeout(Duration::from_secs(10)).unwrap_or(false),
+        receiver
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap_or(false),
         "POC child did not report readiness: {marker}"
     );
 }
@@ -506,7 +552,10 @@ fn move_process_to_cgroup(pid: u32, cgroup: &Path) {
         .write_all(pid.to_string().as_bytes())
         .expect("write probe PID to cgroup.procs");
     let status = child.wait().expect("wait for cgroup assignment");
-    assert!(status.success(), "could not move probe PID {pid} into cgroup");
+    assert!(
+        status.success(),
+        "could not move probe PID {pid} into cgroup"
+    );
 }
 
 fn release_probe(child: &mut ManagedChild) {
@@ -551,11 +600,7 @@ impl Drop for POCResources {
         }
 
         for namespace in self.namespaces.iter().rev() {
-            let args = vec![
-                "netns".to_owned(),
-                "del".to_owned(),
-                namespace.clone(),
-            ];
+            let args = vec!["netns".to_owned(), "del".to_owned(), namespace.clone()];
             let _ = sudo_output("ip", &args);
         }
     }
