@@ -209,9 +209,9 @@ fn run_parent_poc() {
     let nft_script = format!(
         "table inet dex_inspector_poc {{\n\
          chain output {{\n\
-         type route hook output priority mangle; policy accept;\n\
-         socket cgroupv2 level 1 \"{cgroup_a}\" meta mark set 0x51\n\
-         socket cgroupv2 level 1 \"{cgroup_b}\" meta mark set 0x52\n\
+         type route hook output priority mangle; policy drop;\n\
+         socket cgroupv2 level 1 \"{cgroup_a}\" meta mark set 0x51 accept\n\
+         socket cgroupv2 level 1 \"{cgroup_b}\" meta mark set 0x52 accept\n\
          }}\n\
          }}\n"
     );
@@ -251,7 +251,7 @@ fn run_parent_poc() {
     wait_for_success(&mut server_a, "egress-a server");
     wait_for_success(&mut server_b, "egress-b server");
     eprintln!(
-        "cgroup routing POC passed: cgroup A used egress A, cgroup B used egress B, and unmarked traffic had no fallback route"
+        "cgroup routing POC passed: cgroup A used egress A, cgroup B used egress B, and unmarked traffic was dropped"
     );
 }
 
@@ -334,6 +334,40 @@ fn setup_topology(app_ns: &str, egress_a_ns: &str, egress_b_ns: &str) {
             "102",
         ],
     );
+
+    // The first route lookup happens before the nftables output hook. This
+    // narrow bootstrap route lets the packet reach the route chain; the chain
+    // then reroutes marked cgroups and drops every unmarked packet.
+    ip_in(
+        app_ns,
+        &[
+            "route",
+            "add",
+            "198.18.0.1/32",
+            "via",
+            "10.41.1.1",
+            "dev",
+            "da0",
+            "src",
+            "10.41.1.2",
+        ],
+    );
+
+    // Egress B must be able to return traffic to the source selected by the
+    // bootstrap route, even when the packet is rerouted through the B veth.
+    ip_in(
+        egress_b_ns,
+        &[
+            "route",
+            "add",
+            "10.41.1.2/32",
+            "via",
+            "10.41.2.2",
+            "dev",
+            "pb0",
+        ],
+    );
+
     ip_in(
         app_ns,
         &[
