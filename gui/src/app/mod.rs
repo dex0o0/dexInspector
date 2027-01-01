@@ -175,6 +175,7 @@ pub fn activate(application: &Application) {
 
     let progress_label = Label::new(Some("Idle"));
     progress_label.set_xalign(1.0);
+    progress_label.set_visible(false);
 
     let progress = ProgressBar::new();
     progress.set_width_request(160);
