@@ -18,8 +18,8 @@ use dex_inspector::{
 };
 use gtk::{
     glib, prelude::*, Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry,
-    Expander, HeaderBar, Label, MenuButton, Orientation, Popover, ProgressBar, ScrolledWindow,
-    Stack, StackSidebar,
+    HeaderBar, Label, MenuButton, Orientation, Popover, ProgressBar, ScrolledWindow, Stack,
+    StackSidebar,
 };
 
 mod actions;
@@ -175,7 +175,6 @@ pub fn activate(application: &Application) {
 
     let progress_label = Label::new(Some("Idle"));
     progress_label.set_xalign(1.0);
-    progress_label.set_visible(false);
 
     let progress = ProgressBar::new();
     progress.set_width_request(160);

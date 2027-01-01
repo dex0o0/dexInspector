@@ -43,7 +43,6 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
         ui.progress.set_fraction(0.0);
         ui.progress.set_text(Some("0"));
         ui.progress.set_visible(true);
-        ui.progress_label.set_visible(true);
         ui.progress_label.set_text("Starting inspection…");
         ui.cancel_button.set_label("Cancel");
         ui.cancel_button.set_sensitive(true);
@@ -72,7 +71,6 @@ pub(super) fn refresh_snapshot(state: Rc<RefCell<UiState>>, button: Button) {
         ui.cancel_button.set_visible(false);
         ui.cancel_button.set_sensitive(true);
         ui.progress.set_visible(false);
-        ui.progress_label.set_visible(false);
         ui.progress_label.set_text("Idle");
         button.set_sensitive(true);
         ui.status
@@ -185,8 +183,6 @@ fn finish_inspection(
     ui.cancel_button.set_sensitive(true);
     ui.cancel_button.set_label("Cancel");
     button.set_sensitive(true);
-    ui.progress.set_visible(false);
-    ui.progress_label.set_visible(false);
 
     match result {
         Ok(result) => {

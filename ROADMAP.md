@@ -176,7 +176,6 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 - [x] Improve partial-data presentation with per-collector state, item counts, issue codes, and explicit no-result reporting.
 - [x] Add Diagnostics filters for finding severity and category; show structured collection issues with evidence links.
 - [x] Add focused helper tests for partial-coverage formatting and severity/category filtering without requiring a display server.
-- [x] Add compact expandable interface and route entries, keeping full address/link and route metadata available on demand.
 
 **Exit criteria:** GUI builds independently, displays the same core snapshot as the CLI, remains responsive during refresh, and performs no network-configuration writes.
 
@@ -232,7 +231,7 @@ The root package provides both the <code>dex_inspector</code> library and <code>
 
 ## Milestone 6 — Explicit network controller
 
-**Status: Architecture proposal documented; no network-changing code is implemented.** The read-only core remains unchanged. Application routing must be proven in isolated namespaces before a backend is selected. GTK4 development is deferred until the controller and application-routing core exit gates pass.
+**Status: Design only; no network-changing code is implemented.**
 
 The controller must remain separate from the read-only discovery and diagnostics core. The initial direction is:
 
@@ -255,35 +254,3 @@ Application-specific routing is deliberately outside the initial read-only miles
 - [ ] Evaluate policy routing, packet marks, cgroup classification, and supported launch wrappers.
 - [ ] Detect conflicts with NetworkManager, systemd-networkd, VPN clients, firewalls, and third-party routing managers such as InterMux.
 - [ ] Design dry-run, explicit apply, state backup, and rollback before implementing any mutation.
-
-
-## Core E — Network controller foundation
-
-**Status: Architecture proposal documented; implementation not started.** The controller will be a separate crate/package consuming the read-only `dex_inspector` API. It must not add mutation operations to `Inspector`, collectors, `inspect`, or `diagnose`.
-
-- [ ] Prove a safe Linux backend in disposable namespaces; compare cgroup v2/nftables/fwmark with network namespaces/veth.
-- [ ] Define typed policy, capability, conflict, plan, apply, verify, and rollback contracts.
-- [ ] Detect resource ownership and collisions across routes, rules, marks, firewall tables, network managers, VPN clients, and InterMux.
-- [ ] Build a read-only preflight and deterministic dry-run planner.
-- [ ] Implement a narrow privileged executor only after the preflight and backend proof pass.
-- [ ] Verify transactional apply/remove and exact ownership-scoped rollback.
-
-**Exit criteria:** unsupported or ambiguous configurations fail closed; apply/remove never flushes or overwrites unrelated firewall or routing state; partial failures are rolled back and verified.
-
-## Core F — Application-specific routing
-
-**Status: Not implemented; depends on Core E.** Launching a new process inside a policy boundary is the first supported workflow. Attaching arbitrary existing PIDs is deferred.
-
-- [ ] Implement process launch inside a cgroup/network namespace before the target executes.
-- [ ] Route two concurrently running applications through two distinct selected egress interfaces.
-- [ ] Keep unassigned processes on normal host routing.
-- [ ] Handle IPv4, IPv6, TCP, UDP, DNS, local destinations, child processes, and process exit.
-- [ ] Prove DNS does not escape the selected policy; reject unsupported resolver paths rather than silently leaking.
-- [ ] Handle selected-link failure and route refresh without falling back to the main table.
-- [ ] Validate apply, remove, crash cleanup, rollback, collisions, and repeated lifecycle cycles in disposable namespaces.
-
-**Exit criteria:** two programs use their assigned interfaces concurrently with no DNS or IP-family leak; unrelated processes and host routes/firewall state remain unaffected.
-
-## UI scheduling
-
-GTK4 redesign and controller UI work are explicitly postponed until Core E and Core F exit criteria pass. The existing GTK code remains a read-only consumer of the core.
