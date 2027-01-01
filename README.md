@@ -136,7 +136,7 @@ Then launch the app from the repository root:
 cargo run --manifest-path gui/Cargo.toml
 ```
 
-The GUI requires Rust 1.92 or newer with the current GTK bindings. It refreshes on demand; inspection and route lookups run on worker threads so the GTK main thread stays responsive. In the Interfaces and Routes views, compact entries can be expanded to inspect link metadata, addresses, and route table/protocol/scope details without filling the lists with every field by default.
+The GUI requires Rust 1.92 or newer with the current GTK bindings. It refreshes on demand; inspection and route lookups run on worker threads so the GTK main thread stays responsive. In the Interfaces and Routes views, compact entries can be expanded to inspect link metadata, addresses, and route table/protocol/scope details without filling the lists with every field by default. Entries start collapsed so large snapshots remain easy to scan.
 
 ## Rust library
 
