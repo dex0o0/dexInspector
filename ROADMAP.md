@@ -176,6 +176,7 @@ Core A–D are implemented on `master` for the supported matrix. Evidence valida
 - [x] Improve partial-data presentation with per-collector state, item counts, issue codes, and explicit no-result reporting.
 - [x] Add Diagnostics filters for finding severity and category; show structured collection issues with evidence links.
 - [x] Add focused helper tests for partial-coverage formatting and severity/category filtering without requiring a display server.
+- [x] Add compact expandable interface and route entries, keeping full address/link and route metadata available on demand.
 
 **Exit criteria:** GUI builds independently, displays the same core snapshot as the CLI, remains responsive during refresh, and performs no network-configuration writes.
 

@@ -3,17 +3,75 @@ use super::{
     format_finding, format_snapshot_comparison, format_snapshot_metadata,
     views::{
         collector_summary, filter_detailed_findings, format_collector_status,
-        format_detailed_finding, DiagnosticFilters,
+        format_detailed_finding, format_interface_details, format_interface_summary,
+        format_route_details, format_route_summary, DiagnosticFilters,
     },
 };
 use dex_inspector::{
-    model::{Finding, FindingSeverity},
+    model::{Finding, FindingSeverity, InterfaceAddress, NetworkInterface, Route},
     CollectorId, CollectorResult, CollectorSelection, CollectorState, DetailedFinding, Evidence,
     EvidenceSource, FindingCategory, FindingConfidence, FindingEvidenceRef, RequestValidationError,
     RunId, SnapshotChange, SnapshotChangeKind, SnapshotComparison, SnapshotComparisonOmission,
     SnapshotComparisonOmissionReason, SnapshotEntity, SnapshotMetadata, SnapshotScope,
 };
 use std::collections::BTreeSet;
+
+
+#[test]
+fn formats_interface_summary_and_expandable_details() {
+    let interface = NetworkInterface {
+        name: "wlan0".into(),
+        index: Some(3),
+        mac_address: Some("02:00:00:00:00:01".into()),
+        mtu: Some(1500),
+        oper_state: Some("up".into()),
+        carrier: Some(true),
+        addresses: vec![InterfaceAddress {
+            family: "inet".into(),
+            local: "192.0.2.10".into(),
+            prefix_len: 24,
+            scope: Some("global".into()),
+            label: Some("wlan0".into()),
+        }],
+    };
+
+    let summary = format_interface_summary(&interface);
+    let details = format_interface_details(&interface);
+
+    assert_eq!(summary, "wlan0 · state: up · 1 address(es)");
+    assert!(details.contains("MAC address: 02:00:00:00:00:01"));
+    assert!(details.contains("Index: 3"));
+    assert!(details.contains("MTU: 1500"));
+    assert!(details.contains("Carrier: present"));
+    assert!(details.contains("inet 192.0.2.10/24"));
+    assert!(details.contains("scope: global"));
+    assert!(details.contains("label: wlan0"));
+}
+
+#[test]
+fn formats_route_summary_and_expandable_details() {
+    let route = Route {
+        family: "ipv4".into(),
+        destination: "default".into(),
+        gateway: Some("192.0.2.1".into()),
+        device: Some("eth0".into()),
+        protocol: Some("static".into()),
+        scope: Some("global".into()),
+        table: Some("main".into()),
+        metric: Some(100),
+        route_type: Some("unicast".into()),
+    };
+
+    let summary = format_route_summary(&route);
+    let details = format_route_details(&route);
+
+    assert_eq!(summary, "ipv4 default · via 192.0.2.1 · dev eth0");
+    assert!(details.contains("Table: main"));
+    assert!(details.contains("Metric: 100"));
+    assert!(details.contains("Type: unicast"));
+    assert!(details.contains("Protocol: static"));
+    assert!(details.contains("Scope: global"));
+}
 
 #[test]
 fn formats_finding_code_severity_evidence_and_recommendation() {
