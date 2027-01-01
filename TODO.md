@@ -7,8 +7,9 @@
 ### مرحله صفر — اثبات امکان‌پذیری backend
 - [x] ممیزی مرز read-only و APIهای فعلی.
 - [x] تأیید اینکه RouteQuery با fwmark/UID فقط یک پرس‌وجو است.
-- [ ] مقایسهٔ cgroup v2 + nftables + fwmark با Network Namespace + veth در تست ایزوله.
-- [ ] اثبات رفتار DNS در حالت direct و local stub؛ عدم نشت DNS شرط انتشار است.
+- [x] افزودن تست یکپارچهٔ opt-in برای cgroup v2 + nftables + fwmark با دو مسیر خروجی شبیه‌سازی‌شده و بررسی fail-closed.
+- [ ] اجرای عملی تست روی Arch و ثبت نتیجه؛ سپس افزودن تست مقایسه‌ای Network Namespace + veth.
+- [ ] اثبات رفتار DNS در حالت direct و local stub؛ تست فعلی فقط TCP/IPv4 را پوشش می‌دهد و برای انتخاب backend کافی نیست.
 - [ ] انتخاب backend فقط بر اساس نتایج تست و نه صرفاً سادگی پیاده‌سازی.
 
 
