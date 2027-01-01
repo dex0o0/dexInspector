@@ -545,6 +545,103 @@ fn collector_notice(snapshot: &Snapshot, collector: CollectorId, section: &str) 
     }
 }
 
+pub(super) fn format_interface_summary(
+    interface: &dex_inspector::model::NetworkInterface,
+) -> String {
+    format!(
+        "{} · state: {} · {} address(es)",
+        interface.name,
+        optional(interface.oper_state.as_deref()),
+        interface.addresses.len()
+    )
+}
+
+pub(super) fn format_interface_details(
+    interface: &dex_inspector::model::NetworkInterface,
+) -> String {
+    let addresses = if interface.addresses.is_empty() {
+        "No addresses reported.".into()
+    } else {
+        interface
+            .addresses
+            .iter()
+            .map(|address| {
+                let mut attributes = Vec::new();
+                if let Some(scope) = address.scope.as_deref() {
+                    attributes.push(format!("scope: {scope}"));
+                }
+                if let Some(label) = address.label.as_deref() {
+                    attributes.push(format!("label: {label}"));
+                }
+                let suffix = if attributes.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · {}", attributes.join(" · "))
+                };
+                format!(
+                    "{} {}/{}{}",
+                    address.family, address.local, address.prefix_len, suffix
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let carrier = match interface.carrier {
+        Some(true) => "present",
+        Some(false) => "absent",
+        None => "unknown",
+    };
+
+    format!(
+        "MAC address: {}\nIndex: {}\nMTU: {}\nCarrier: {carrier}\n\nAddresses:\n{addresses}",
+        optional(interface.mac_address.as_deref()),
+        interface
+            .index
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "—".into()),
+        interface
+            .mtu
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "—".into())
+    )
+}
+
+pub(super) fn format_route_summary(route: &dex_inspector::model::Route) -> String {
+    format!(
+        "{} {} · via {} · dev {}",
+        route.family,
+        route.destination,
+        optional(route.gateway.as_deref()),
+        optional(route.device.as_deref())
+    )
+}
+
+pub(super) fn format_route_details(route: &dex_inspector::model::Route) -> String {
+    format!(
+        "Table: {}\nMetric: {}\nType: {}\nProtocol: {}\nScope: {}",
+        optional(route.table.as_deref()),
+        route
+            .metric
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "—".into()),
+        optional(route.route_type.as_deref()),
+        optional(route.protocol.as_deref()),
+        optional(route.scope.as_deref())
+    )
+}
+
+fn append_expander(container: &GtkBox, title: &str, details: &str) {
+    let expander = Expander::new(Some(title));
+    expander.set_expanded(false);
+
+    let details_box = GtkBox::new(Orientation::Vertical, 4);
+    details_box.set_margin_top(6);
+    details_box.set_margin_start(18);
+    append_body(&details_box, details);
+    expander.set_child(Some(&details_box));
+    container.append(&expander);
+}
+
 pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
     let report = &snapshot.report;
     let findings = diagnose_snapshot_detailed(snapshot);
@@ -655,41 +752,11 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         }
     }
     for interface in &report.interfaces {
-        let mut lines = vec![format!(
-            "{}  ·  state: {}  ·  carrier: {}  ·  MTU: {}",
-            interface.name,
-            optional(interface.oper_state.as_deref()),
-            interface
-                .carrier
-                .map(|value| value.to_string())
-                .unwrap_or_else(|| "unknown".into()),
-            interface
-                .mtu
-                .map(|value| value.to_string())
-                .unwrap_or_else(|| "—".into())
-        )];
-        lines.push(format!(
-            "MAC: {}  ·  index: {}",
-            optional(interface.mac_address.as_deref()),
-            interface
-                .index
-                .map(|value| value.to_string())
-                .unwrap_or_else(|| "—".into())
-        ));
-        for address in &interface.addresses {
-            lines.push(format!(
-                "{} {}/{}{}",
-                address.family,
-                address.local,
-                address.prefix_len,
-                address
-                    .scope
-                    .as_deref()
-                    .map(|scope| format!("  ·  scope: {scope}"))
-                    .unwrap_or_default()
-            ));
-        }
-        append_body(&state.views.interfaces, &lines.join("\n"));
+        append_expander(
+            &state.views.interfaces,
+            &format_interface_summary(interface),
+            &format_interface_details(interface),
+        );
     }
 
     append_heading(&state.views.routes, "Routing table");
@@ -703,21 +770,10 @@ pub(super) fn render_snapshot(state: &mut UiState, snapshot: &Snapshot) {
         append_empty(&state.views.routes, "No routes were reported.");
     }
     for route in &report.routes {
-        append_body(
+        append_expander(
             &state.views.routes,
-            &format!(
-                "{} {}  ·  via {}  ·  dev {}  ·  table {}  ·  metric {}  ·  type {}",
-                route.family,
-                route.destination,
-                optional(route.gateway.as_deref()),
-                optional(route.device.as_deref()),
-                optional(route.table.as_deref()),
-                route
-                    .metric
-                    .map(|value| value.to_string())
-                    .unwrap_or_else(|| "—".into()),
-                optional(route.route_type.as_deref())
-            ),
+            &format_route_summary(route),
+            &format_route_details(route),
         );
     }
 
