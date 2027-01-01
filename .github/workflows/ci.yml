@@ -11,6 +11,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_cgroup_routing_poc:
+        description: "Run the opt-in isolated cgroup/nftables application-routing proof of concept"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
@@ -31,7 +36,7 @@ jobs:
       - name: Install platform test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes iproute2
+          sudo apt-get install --yes iproute2 nftables util-linux
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
@@ -77,6 +82,12 @@ jobs:
         env:
           DEX_INSPECTOR_NETNS_TESTS: "1"
         run: cargo test --test netns -- --nocapture
+
+      - name: Run isolated cgroup routing proof of concept
+        if: github.event_name == 'workflow_dispatch' && inputs.run_cgroup_routing_poc
+        env:
+          DEX_INSPECTOR_CGROUP_ROUTING_POC: "1"
+        run: cargo test --test cgroup_routing_poc -- --nocapture --test-threads=1
 
   gui:
     name: GTK4 GUI build and tests
