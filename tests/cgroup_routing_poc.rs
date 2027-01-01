@@ -124,6 +124,11 @@ fn prerequisites_available() -> bool {
         return false;
     }
 
+    if Command::new("nsenter").arg("--version").output().is_err() {
+        report_skip("nsenter from util-linux is not installed");
+        return false;
+    }
+
     if Command::new("setpriv").arg("--version").output().is_err() {
         report_skip("setpriv from util-linux is not installed");
         return false;
@@ -210,15 +215,15 @@ fn run_parent_poc() {
          }}\n\
          }}\n"
     );
+    // Enter only the network namespace. "ip netns exec" also creates a
+    // mount namespace, which can hide the host cgroup-v2 mount from nft.
     let nft_args = vec![
-        "netns".to_owned(),
-        "exec".to_owned(),
-        app_ns.clone(),
+        format!("--net=/run/netns/{app_ns}"),
         "nft".to_owned(),
         "-f".to_owned(),
         "-".to_owned(),
     ];
-    let nft_result = sudo_stdin("ip", &nft_args, nft_script.as_bytes())
+    let nft_result = sudo_stdin("nsenter", &nft_args, nft_script.as_bytes())
         .expect("could not execute nftables in the application namespace");
     if !nft_result.status.success() {
         let message = output_text(&nft_result);
