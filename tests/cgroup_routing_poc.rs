@@ -453,17 +453,22 @@ fn wait_for_probe_pid(child: &mut ManagedChild) -> u32 {
     let (sender, receiver) = mpsc::channel();
 
     thread::spawn(move || {
+        let mut reported_pid = false;
         for line in BufReader::new(stdout).lines().flatten() {
-            if let Some(value) = line.split("POC_PROBE_PID=").nth(1) {
-                let pid = value
-                    .split_whitespace()
-                    .next()
-                    .and_then(|value| value.parse::<u32>().ok());
-                let _ = sender.send(pid);
-                return;
+            if !reported_pid {
+                if let Some(value) = line.split("POC_PROBE_PID=").nth(1) {
+                    let pid = value
+                        .split_whitespace()
+                        .next()
+                        .and_then(|value| value.parse::<u32>().ok());
+                    let _ = sender.send(pid);
+                    reported_pid = true;
+                }
             }
         }
-        let _ = sender.send(None);
+        if !reported_pid {
+            let _ = sender.send(None);
+        }
     });
 
     receiver
